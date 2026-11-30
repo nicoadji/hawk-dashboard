@@ -115,25 +115,29 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
-// Parameter per Hawk: urutan 21 bidang W sesudah TP LS konfigurasi (DashBarisHawk di hawkKendali.mqh).
+// Parameter per Hawk: urutan 24 bidang W sesudah TP LS konfigurasi (DashBarisHawk di hawkKendali.mqh).
 const P = { MM: 0, lot: 1, maxLevel: 2, marginLev: 3, xLot: 4, useTR: 5, exitUSD: 6, addP: 7, exitPct: 8, useSL: 9, lossUSD: 10, addM: 11,
-            lossPct: 12, pips: 13, emaA: 14, emaB: 15, bidP: 16, bidM: 17, tutupDini: 18, eqP: 19, eqM: 20 };
-// Baris dashboard = nomor LS: 0 = LS konfigurasi, 1-7 = LS Param 01-07 (06 = bid, dulu 08; 07 = equity). Tiga kotak Price / SL / TP; cap = keterangan tepat di
+            lossPct: 12, pips: 13, emaA: 14, emaB: 15, bidP: 16, bidM: 17, tutupDini: 18, eqP: 19, eqM: 20,
+            risk: 21, remDD: 22, remHari: 23 };
+// Baris dashboard = nomor LS: 0 = LS konfigurasi, 1-7 = LS Param 01-07 (06 = bid, dulu 08; 07 = equity), 9 = LS Param 09 (rem darurat, sejak V-301126).
+// baru = parameter sejak V-301126: dikunci bila EA akun itu masih mengirim 21 parameter (EA lama tidak mengenal namanya). Tiga kotak Price / SL / TP; cap = keterangan tepat di
 // atas kotak ("sebelum koma . sesudah koma" bila satu kotak berisi dua nilai).
 const BARIS = [
   { no: "0", sel: [{ konf: "harga", cap: "TF abhcEeXx . Loop" }, { konf: "sl", cap: "pindah . sideways" }, { konf: "tp", cap: "follow akun . level" }] },
-  { no: "1", sel: [null, { k: "lot", cap: "lot awal (0 = MM)" }, { k: "MM", cap: "MM" }] },
+  { no: "1", sel: [{ k: "risk", bulat: true, baru: true, cap: "riskPct % (0 = mati)" }, { k: "lot", cap: "lot awal (0 = MM)" }, { k: "MM", cap: "MM" }] },
   { no: "2", sel: [{ k: "maxLevel", bulat: true, cap: "maxLevel" }, { k: "marginLev", cap: "marginLev" }, { k: "xLot", cap: "xLot" }] },
   { no: "3", sel: [{ k: "useTR", bulat: true, cap: "useTR 0/1" }, { gabung: ["exitUSD", "addP"], cap: "exitUSD . add+" }, { k: "exitPct", cap: "exit %" }] },
   { no: "4", sel: [{ k: "useSL", bulat: true, cap: "useSL 0/1/2" }, { gabung: ["lossUSD", "addM"], cap: "lossUSD . add-" }, { k: "lossPct", cap: "loss %" }] },
   { no: "5", sel: [{ k: "tutupDini", bulat: true, cap: "tutupDini 0/10" }, { k: "pips", cap: "pips" }, { gabung: ["emaA", "emaB"], cap: "emaA . emaB" }] },
   { no: "6", sel: [null, { k: "bidP", bid: true, cap: "exit bid+" }, { k: "bidM", bid: true, cap: "exit bid-" }] },
   { no: "7", sel: [null, { k: "eqP", cap: "eq > (SL)" }, { k: "eqM", cap: "eq < (TP)" }] },
+  { no: "9", sel: [null, { k: "remDD", baru: true, cap: "remDD % (SL)" }, { k: "remHari", baru: true, cap: "remHarian % (TP)" }] },
 ];
 // Nama parameter di perintah channel (TgNamaParam di hawkTelegram.mqh).
 const NAMA = { MM: "MM", lot: "lot", maxLevel: "maxLevel", marginLev: "marginLev", xLot: "xLot", useTR: "useTR", exitUSD: "exitUSD", addP: "add+",
                exitPct: "exitPct", useSL: "useSL", lossUSD: "lossUSD", addM: "add-", lossPct: "lossPct", pips: "pips", emaA: "emaA", emaB: "emaB",
-               bidP: "exitBid+", bidM: "exitBid-", tutupDini: "tutupDini", eqP: "eq+", eqM: "eq-" };
+               bidP: "exitBid+", bidM: "exitBid-", tutupDini: "tutupDini", eqP: "eq+", eqM: "eq-",
+               risk: "riskPct", remDD: "remDD", remHari: "remHarian" };
 
 let D = null;
 // Dashboard web (browser biasa, data dan perintah lewat relay). Akun di komputer yang EA-nya belum bisa menerima perintah web = hanya lihat.
@@ -259,10 +263,10 @@ function urai(teks) {
       let c = akun[f[1]].chart.find(x => x.sym === f[2]);
       if (!c) { c = { sym: f[2], digit: 5, tp: "0", hawk: [] }; akun[f[1]].chart.push(c); }
       if (c.hawk.some(x => x.no === f[3])) continue;
-      // 21 parameter sejak tutupDini dan LS 07 (eq+/eq-); EA lama mengirim 18 (tiga terakhir dianggap 0).
-      const np = f.length >= 35 ? 21 : 18, p = f.slice(9, 9 + np);
-      while (p.length < 21) p.push("0");
-      c.hawk.push({ no: f[3], tipe: f[4], ab: f[5], harga: f[6], sl: f[7], tp: f[8], p,
+      // 24 parameter sejak V-301126 (riskPct, remDD, remHarian); 21 sejak tutupDini dan LS 07 (eq+/eq-); EA lama 18. Yang tidak dikirim dianggap 0.
+      const np = f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18, p = f.slice(9, 9 + np);
+      while (p.length < 24) p.push("0");
+      c.hawk.push({ no: f[3], tipe: f[4], ab: f[5], harga: f[6], sl: f[7], tp: f[8], p, np,
                     npos: +f[9 + np], lot: +f[10 + np], profit: +f[11 + np], lvl: +f[12 + np], npnd: +f[13 + np] });
     }
   }
@@ -389,7 +393,7 @@ function pilihGlobal(mati) {
     + nama(v) + "</option>").join("") + "</select></label>";
   return '<div class="globrow">'
     + sel("n", "Diversity", DIVERSITY.map(x => x[0]), v => DIVERSITY.find(x => x[0] === v)[1])
-    + sel("a", "Zona a", [1, 2, 3, 4, 5], v => v + " " + NAMA_A[v])
+    + sel("a", "Zona a", [1, 2, 3, 4, 5, 6], v => v + " " + NAMA_A[v])
     + sel("b", "Teknik b", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v])
     + sel("e", "TF", [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => v <= eMaksGlobal())
     + '<label class="glob"><span>Untuk</span><select data-cakupan="1"' + mati + (glob.semua ? ' class="ubah"' : "") + '><option value="0"' + (glob.semua ? "" : " selected") + ">Akun ini ("
@@ -444,9 +448,10 @@ let modeLebar = null;
 const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.requestFullscreen === "function";
 
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
-  + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
-  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = sideways on, 0.0 = off, 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
+  + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07, 9 = LS Param 09. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
+  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off, 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
   + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak pindah terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1.</li>"
+  + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
   + "<li>Diversity / Zona a / Teknik b / TF / Untuk (kartu TP): buat Hawk di akun yang sedang dipilih (Untuk = Akun ini) atau di semua akun dashboard (Untuk = Semua akun); dikirim dengan OK paling kanan dan dikonfirmasi dulu (Akun ... SAJA / SEMUA n akun). Ganti akun = Diversity kembali -. Diversity = tipe Hawk: F1-3 = Farmer1-3, H1-3 = Hunter1-3, S1-3 = Soldier1-3, F1H1S1 / F2H2S2 / F3H3S3 = nomor 1 / 2 / 3 dari tiap kelompok, Hawk1-9 = semua (mis. a 3, b 8, F1H1S1 = Hawk 381 384 387). TF = TF harga (E, X, x mengikuti tipe); Hawk yang sudah ada dilewati. - = mati. Angka di depan pilihan Diversity = kode D; kode MT5 abeDi yang tampil bisa juga diisi langsung di TP LS Kendali MT5 atau di kotak TP baru (a, b, e TF 1-7, D, i 0 akun ini / 1 semua akun; mis. 38190 = Hawk1-9 ab 38 TF M1 akun ini).</li>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Hawk = kotak Hawk itu saja. Reset = Hawk ini kembali ke nilai awal tipe Hawk (seperti TP 5). Tutup = tutup semua posisi + pending Hawk ini (Hawk tetap jalan).</li>"
@@ -474,7 +479,7 @@ function namaTipe(t) {
 // Pulldown a / b / e di samping nomor konfigurasi (Hawk 3 digit abh): mengisi kotak pindah (SL baris 0) dengan abhcEeXx baru, dikirim dengan OK.
 // c dan h tetap; E, X, x mengikuti ciri tipe Hawk seperti TF awal EA (PrasetTF): E = e + 0/1/2 untuk tipe 1·4·7 / 2·5·8 / 3·6·9, +1 untuk paket RSI
 // (b 5/6), X = E, x = e (mis. tipe 9, e M5 = 4242). Manual0: E = e (+1 RSI).
-const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI"];
+const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "ALG"];
 const NAMA_B = ["XAO", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "AOmix"];
 const NAMA_TF = ["", "M1", "M5", "M30", "H4", "D1", "W1", "MN1"];
 const bisaAbe = w => /^\d{3}$/.test(w.no) && /^\d{8}$/.test(w.harga.split(".")[0]);
@@ -495,7 +500,7 @@ function pilihAbe(a, c, w, hi) {
   const sel = (jenis, nilai, daftar, nama, sah, beda) => "<span>" + jenis + '</span><select data-abe="' + hi + '" data-jenis="' + jenis + '"' + (beda ? ' class="ubah"' : "") + ">"
     + daftar.map(v => '<option value="' + v + '"' + (v === nilai ? " selected" : v !== nilai && !sah(v) ? " disabled" : "") + ">" + nama(v) + "</option>").join("") + "</select>";
   return '<div class="abe">'
-    + sel("a", d[0], [1, 2, 3, 4, 5], v => v + " " + NAMA_A[v], v => !ada.has("" + v + d[1] + tipe) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
+    + sel("a", d[0], [1, 2, 3, 4, 5, 6], v => v + " " + NAMA_A[v], v => !ada.has("" + v + d[1] + tipe) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
     + sel("b", d[1], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v], v => !ada.has("" + d[0] + v + tipe) && kodeAbe(w, d[0], v, d[5], d[3]), d[1] !== +h0[1])
     + sel("e", d[5], [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => kodeAbe(w, d[0], d[1], v, d[3]), d[5] !== +h0[5]) + "</div>";
 }
@@ -514,7 +519,7 @@ function kartuHawk(a, c, hi, lebar, salah, kunci, mati) {
     h += '<div class="baris"><div class="no">' + r.no + "</div>" + r.sel.map(sel => '<div class="cap">' + (sel ? esc(sel.cap) : "") + "</div>").join("");
     r.sel.forEach((sel, ki) => {
       const key = kunciSel(a, c, w, ri, ki), awal = nilaiAwal(w, sel, c.digit);
-      if (!sel || (sel.konf && !konfAda) || kunci) { h += '<input disabled value="' + (sel && kunci && !(sel.konf && !konfAda) ? esc(awal) : "-") + '">'; return; }
+      if (!sel || (sel.konf && !konfAda) || kunci || (sel.baru && w.np < 24)) { h += '<input disabled value="' + (sel && kunci && !(sel.konf && !konfAda) ? esc(awal) : "-") + '">'; return; }
       const cls = salah.indexOf(key) >= 0 ? "salah" : key in ubah ? "ubah" : "";
       h += '<input inputmode="decimal" data-key="' + esc(key) + '" data-awal="' + esc(awal) + '" class="' + cls + '" value="' + esc(key in ubah ? ubah[key] : awal) + '">';
     });
@@ -654,8 +659,12 @@ if (tg && tg.onEvent) {
 }
 
 // ---------- dashboard web (browser biasa, hanya lihat) ----------
-const RELAY_D2 = "https://minihawk-relay.minihawk.workers.dev/d2";
-const RELAY_D3 = "https://minihawk-relay.minihawk.workers.dev/d3";
+// Mode server (hawkServer di VPS sendiri menyisipkan window.HAWK_SERVER): data dari /api/d2 dan perintah ke /api/d3 server yang sama, login sesi
+// server menggantikan PIN (penonton = semua akun hanya lihat). Tanpa itu = relay Cloudflare dengan PIN.
+const SRV = !!window.HAWK_SERVER;
+const RELAY_D2 = SRV ? "/api/d2" : "https://minihawk-relay.minihawk.workers.dev/d2";
+const RELAY_D3 = SRV ? "/api/d3" : "https://minihawk-relay.minihawk.workers.dev/d3";
+const KEPALA_WEB = SRV ? { "X-Hawk": "1" } : undefined;
 const SIMPAN_PIN = "hawkDashPin";
 const WEB_JEDA = 5000;   // ms antar pembaruan data selama halaman terlihat
 const WEB_BASI = 60;     // detik: kiriman komputer lebih tua dari ini = ditandai terlambat
@@ -664,6 +673,11 @@ let pinWeb = "", jedaWeb = 0, webInfo = { kini: 0, komp: [], cmd: [], umur: 600,
 function layarPin(pesan) {
   const app = document.getElementById("app");
   app.classList.remove("lebar");
+  if (SRV) {
+    app.innerHTML = '<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 4px">Dashboard hawk</h2>'
+      + (pesan ? '<div class="err" style="margin-top:8px">' + esc(pesan) + "</div>" : "") + '<p><a href="/">Kembali ke menu server</a></p></div>';
+    return;
+  }
   app.innerHTML = '<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 4px">Dashboard hawk</h2>'
     + '<div class="muted">Masukkan PIN.</div>' + (pesan ? '<div class="err" style="margin-top:8px">' + esc(pesan) + "</div>" : "")
     + '<form id="fpin" class="row-tp" style="margin-top:10px"><input id="pin" type="password" autocomplete="current-password" placeholder="PIN" style="flex:1 1 auto;width:auto">'
@@ -719,9 +733,11 @@ async function kirimWeb(baris, bersih) {
     const nama = (webInfo.komp.find(x => x.k === k) || { nama: k }).nama;
     let r, j = {};
     try {
-      r = await fetch(RELAY_D3, { method: "POST", body: JSON.stringify({ pin: pinWeb, k, data: per[k].join("\n") }), cache: "no-store" });
+      r = await fetch(RELAY_D3, { method: "POST", body: JSON.stringify({ pin: pinWeb, k, data: per[k].join("\n") }), cache: "no-store", headers: KEPALA_WEB });
       j = await r.json();
     } catch (e) { gagal.push(nama + " (koneksi)"); continue; }
+    if (SRV && r.status === 401) { location.href = "/"; return; }
+    if (SRV && r.status === 403) { alertTg("User Anda hanya boleh melihat (tidak boleh mengirim perintah)."); return; }
     if (r.status === 403 || r.status === 429) { pinWeb = ""; try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} D = null; layarPin("PIN ditolak; masuk lagi lalu kirim ulang."); return; }
     if (r.ok) terkirim += per[k].length;
     else gagal.push(nama + " (" + ({ versi: "EA belum versi baru", mati: "VPS tidak mengirim data", format: "perintah tidak sah" }[j.e] || "HTTP " + r.status) + ")");
@@ -743,7 +759,8 @@ function jadwalWeb() { clearTimeout(jedaWeb); if (!document.hidden && pinWeb) je
 
 function pasangKeluar() {
   const keluar = document.getElementById("keluar");
-  if (keluar) keluar.onclick = () => { try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} pinWeb = ""; clearTimeout(jedaWeb); hentikanBalon(); D = null; layarPin(""); };
+  if (keluar && SRV) { keluar.textContent = "Menu"; keluar.onclick = () => { location.href = "/"; }; }
+  else if (keluar) keluar.onclick = () => { try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} pinWeb = ""; clearTimeout(jedaWeb); hentikanBalon(); D = null; layarPin(""); };
   const kebalon = document.getElementById("kebalon");
   if (kebalon) kebalon.onclick = () => gantiBalon(true);
 }
@@ -890,12 +907,13 @@ async function ambilWeb() {
   clearTimeout(jedaWeb);
   let r, j;
   try {
-    r = await fetch(RELAY_D2, { method: "POST", body: pinWeb, cache: "no-store" });
+    r = await fetch(RELAY_D2, { method: "POST", body: pinWeb, cache: "no-store", headers: KEPALA_WEB });
     j = await r.json();
   } catch (e) {
-    if (!D) { layarPin("Relay tidak terjangkau. Periksa internet lalu coba lagi."); return; }
+    if (!D) { layarPin((SRV ? "Server" : "Relay") + " tidak terjangkau. Periksa internet lalu coba lagi."); return; }
     webInfo.putus = true; gambarWeb(); jadwalWeb(); return;
   }
+  if (SRV && (r.status === 401 || r.status === 403)) { location.href = "/"; return; }
   if (r.status === 403 || r.status === 429) {
     try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {}
     pinWeb = ""; D = null;
@@ -940,6 +958,7 @@ document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (d
     const m = /v1\.([A-Za-z0-9_-]+)/.exec(location.hash || "");
     if (!m && !diTelegram()) {
       WEB = true;
+      if (SRV) { pinWeb = "sesi"; ambilWeb(); return; }
       try { pinWeb = localStorage.getItem(SIMPAN_PIN) || ""; } catch (e) {}
       if (pinWeb) ambilWeb(); else layarPin("");
       return;
