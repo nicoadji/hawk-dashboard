@@ -101,7 +101,10 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 .balon::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent;
                 border-bottom: 0; border-top: 8px solid var(--warna); }
 .balon .tali { position: absolute; left: 50%; top: 100%; width: 1px; height: 40%; margin-top: 6px; background: rgba(255,255,255,.28); pointer-events: none; }
-.balon .vp { font-size: .62em; opacity: .85; max-width: 72%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.balon .vp { font-size: .62em; opacity: .9; max-width: 72%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ketvps { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12px; }
+.ketvps span { display: inline-flex; align-items: center; gap: 5px; }
+.ketvps i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
 .balon .nm { font-weight: 600; max-width: 82%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .balon .bl { font-weight: 800; letter-spacing: .3px; }
 .balon .fl { opacity: .95; }
@@ -805,6 +808,15 @@ function warnaBalon(a) {
   const kuat = Math.min(1, Math.abs(a.fl) / Math.max(1, a.bal) * 20);
   return a.fl > 0 ? [145, 55 + 25 * kuat, 42] : [0, 60 + 25 * kuat, 50];
 }
+// Warna bagian atas balon = warna VPS (VPS sama = warna sama). Palet sengaja jauh dari hijau / merah / biru floating di bagian bawah:
+// ungu, oranye, emas, pink, toska, cokelat, magenta, abu-abu. VPS diurutkan menurut nama, lalu diberi warna palet berurutan (berulang bila > 8).
+const PALET_VPS = [[270, 60, 50], [28, 85, 50], [46, 80, 42], [325, 70, 55], [178, 65, 36], [24, 45, 36], [300, 55, 42], [0, 0, 50]];
+function warnaVPS() {
+  const nama = [...new Set(D.akun.map(a => a.vps || ""))].sort((p, q) => p.localeCompare(q)), peta = {};
+  nama.forEach((n, i) => { peta[n] = PALET_VPS[i % PALET_VPS.length]; });
+  return peta;
+}
+const hsl = ([h, s, l], dl = 0) => "hsl(" + h + "," + s + "%," + Math.max(10, Math.min(88, l + dl)) + "%)";
 
 function gantiBalon(on) {
   modeBalon = on;
@@ -814,12 +826,15 @@ function gantiBalon(on) {
 
 function hentikanBalon() { cancelAnimationFrame(animBalon); animBalon = 0; balon = {}; }
 
-function kepalaBalon() {
+function kepalaBalon(peta) {
   let bal = 0, fl = 0, sen = 0;
   for (const a of D.akun) { bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++; }
+  // Keterangan warna VPS (bagian atas balon); hanya bila ada lebih dari satu VPS.
+  const vps = Object.keys(peta), ket = vps.length > 1 ? '<div class="ketvps">' + vps.map(n => '<span><i style="background:' + hsl(peta[n]) + '"></i>'
+            + esc(n || "-") + "</span>").join("") + "</div>" : "";
   return '<div class="kepala"><div class="muted">' + kepalaWeb() + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
        + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>" + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
-       + "</div></div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button><button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb();
+       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button><button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb();
 }
 
 // Dipanggil tiap data baru: kepala ditulis ulang, balon yang sudah ada hanya diganti isi + ukuran tujuannya (animasi tidak terputus).
@@ -832,7 +847,8 @@ function tampilBalon() {
     langit = document.getElementById("langit"); kepala = document.getElementById("kepalabalon");
     balon = {};
   }
-  kepala.innerHTML = kepalaBalon();
+  const peta = warnaVPS();
+  kepala.innerHTML = kepalaBalon(peta);
   pasangKeluar();
   document.getElementById("kedetail").onclick = () => gantiBalon(false);
   const W = langit.clientWidth, H = langit.clientHeight, ada = new Set();
@@ -849,9 +865,11 @@ function tampilBalon() {
       b = balon[a.login] = { login: a.login, el, x: W * (0.15 + 0.7 * Math.random()), y: H * (0.15 + 0.7 * Math.random()), vx: Math.cos(sudut) * laju,
                              vy: Math.sin(sudut) * laju, r: 0, rT: 0, fase: Math.random() * 6.28 };
     }
-    const [h, s, l] = warnaBalon(a), w = "hsl(" + h + "," + s + "%," + l + "%)";
+    // Dua warna: atas = warna VPS (garis batas sedikit di atas tengah, tempat nama VPS), bawah = warna floating; kilau putih di kiri atas.
+    const fw = warnaBalon(a), vw = peta[a.vps || ""] || PALET_VPS[0], w = hsl(fw);
     b.el.style.setProperty("--warna", w);
-    b.el.style.background = "radial-gradient(circle at 35% 30%, hsl(" + h + "," + s + "%," + Math.min(l + 22, 85) + "%), " + w + " 60%, hsl(" + h + "," + s + "%," + Math.max(l - 14, 12) + "%))";
+    b.el.style.background = "radial-gradient(circle at 35% 28%, rgba(255,255,255,.30), rgba(255,255,255,0) 42%), linear-gradient(to bottom, "
+      + hsl(vw, 8) + " 0%, " + hsl(vw) + " 40%, " + hsl(vw, -6) + " 42%, " + hsl(fw, 10) + " 44%, " + w + " 72%, " + hsl(fw, -12) + " 100%)";
     b.el.classList.toggle("basi", !!a.basi);
     b.el.title = a.login + " · " + a.nama + " · " + a.vps + " · balance " + uang(a.bal) + " " + a.cur + " · floating " + tanda(a.fl);
     b.el.querySelector(".vp").textContent = a.vps || "";
