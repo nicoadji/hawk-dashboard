@@ -101,6 +101,7 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 .balon::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent;
                 border-bottom: 0; border-top: 8px solid var(--warna); }
 .balon .tali { position: absolute; left: 50%; top: 100%; width: 1px; height: 40%; margin-top: 6px; background: rgba(255,255,255,.28); pointer-events: none; }
+.balon .vp { font-size: .62em; opacity: .85; max-width: 72%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .balon .nm { font-weight: 600; max-width: 82%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .balon .bl { font-weight: 800; letter-spacing: .3px; }
 .balon .fl { opacity: .95; }
@@ -358,7 +359,7 @@ function perintahTP(a, c, salah) {
   const tp = tpBaru[a.login + "|" + c.sym];
   let baris = [], ringkas = [];
   if (tp) {
-    const v = teksAngka(tp, 2), m = v && /^([1-5])(\d)([1-7])([1-69])([01])$/.exec(v);
+    const v = teksAngka(tp, 2), m = v && /^([1-59])(\d)([1-7])([1-69])([01])$/.exec(v);
     if (m && KODE_D[m[4]]) return perintahGlobal({ n: KODE_D[m[4]], a: +m[1], b: +m[2], e: +m[3], semua: m[5] === "1" });
     if (v === null || +v >= 10000 || (+v > 0 && +v < 1)) salah.push("tp|" + a.login + "|" + c.sym);
     else { baris.push("@" + a.login + " " + c.sym + " " + v); ringkas.push("Akun " + a.login + " " + c.sym + ": TP LS Kendali " + v); }
@@ -398,7 +399,7 @@ function pilihGlobal(mati) {
     + nama(v) + "</option>").join("") + "</select></label>";
   return '<div class="globrow">'
     + sel("n", "Diversity", DIVERSITY.map(x => x[0]), v => DIVERSITY.find(x => x[0] === v)[1])
-    + sel("a", "Zona a", [1, 2, 3, 4, 5, 6], v => v + " " + NAMA_A[v])
+    + sel("a", "Zona a", ZONA_A, v => v + " " + NAMA_A[v])
     + sel("b", "Teknik b", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v])
     + sel("e", "TF", [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => v <= eMaksGlobal())
     + '<label class="glob"><span>Untuk</span><select data-cakupan="1"' + mati + (glob.semua ? ' class="ubah"' : "") + '><option value="0"' + (glob.semua ? "" : " selected") + ">Akun ini ("
@@ -454,7 +455,7 @@ const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.
 
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07, 9 = LS Param 09. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
-  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 6 mulai 0.3, lainnya 0.1; 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
+  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 9 mulai 0.3, lainnya 0.1; 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
   + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak pindah terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1.</li>"
   + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
@@ -495,8 +496,10 @@ function namaTipe(t) {
 // Pulldown a / b / e di samping nomor konfigurasi (Hawk 3 digit abh): mengisi kotak pindah (SL baris 0) dengan abhcEeXx baru, dikirim dengan OK.
 // c dan h tetap; E, X, x mengikuti ciri tipe Hawk seperti TF awal EA (PrasetTF): E = e + 0/1/2 untuk tipe 1·4·7 / 2·5·8 / 3·6·9, +1 untuk paket RSI
 // (b 5/6), X = E, x = e (mis. tipe 9, e M5 = 4242). Manual0: E = e (+1 RSI).
-const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "ALG"];
-const NAMA_B = ["XAO", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "AOmix"];
+// Zona a: 1-5 dan 9 (ALG; a = 6 sampai V-11226a).
+const ZONA_A = [1, 2, 3, 4, 5, 9];
+const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "", "", "", "ALG"];
+const NAMA_B = ["XAO", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "Alg"];
 const NAMA_TF = ["", "M1", "M5", "M30", "H4", "D1", "W1", "MN1"];
 const bisaAbe = w => /^\d{3}$/.test(w.no) && /^\d{8}$/.test(w.harga.split(".")[0]);
 function kodeAbe(w, a, b, e, c) {
@@ -516,7 +519,7 @@ function pilihAbe(a, c, w, hi) {
   const sel = (jenis, nilai, daftar, nama, sah, beda) => "<span>" + jenis + '</span><select data-abe="' + hi + '" data-jenis="' + jenis + '"' + (beda ? ' class="ubah"' : "") + ">"
     + daftar.map(v => '<option value="' + v + '"' + (v === nilai ? " selected" : v !== nilai && !sah(v) ? " disabled" : "") + ">" + nama(v) + "</option>").join("") + "</select>";
   return '<div class="abe">'
-    + sel("a", d[0], [1, 2, 3, 4, 5, 6], v => v + " " + NAMA_A[v], v => !ada.has("" + v + d[1] + tipe) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
+    + sel("a", d[0], ZONA_A, v => v + " " + NAMA_A[v], v => !ada.has("" + v + d[1] + tipe) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
     + sel("b", d[1], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v], v => !ada.has("" + d[0] + v + tipe) && kodeAbe(w, d[0], v, d[5], d[3]), d[1] !== +h0[1])
     + sel("e", d[5], [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => kodeAbe(w, d[0], d[1], v, d[3]), d[5] !== +h0[5]) + "</div>";
 }
@@ -650,8 +653,8 @@ function pasang() {
     const w = c.hawk[+b.dataset.reset];
     b.onclick = () => {
       Object.keys(ubah).filter(k => k.startsWith(awalan(a, c, w))).forEach(k => delete ubah[k]);
-      // EA yang mengirim versi (V-11226+) memberi Hawk baru zona a = 6 cekSideways .3 saat reset; EA lama dan ab lain .1.
-      const sw = /^6\d\d$/.test(String(w.no)) && c.versi ? ".3 (Alligator)" : ".1";
+      // EA yang mengirim versi (V-11226+) memberi Hawk baru zona Alligator (a = 9 sejak V-11226a) cekSideways .3 saat reset; EA lama dan ab lain .1.
+      const sw = /^9\d\d$/.test(String(w.no)) && c.versi ? ".3 (Alligator)" : ".1";
       kirim(["@" + a.login + " " + c.sym + " " + w.no + " reset 1"],
             [a.login + " " + c.sym + " Hawk " + w.no + ": RESET ke nilai awal (parameter, TF, Loop 99, follow mati, cekSideways " + sw + ")"], "Reset Hawk " + w.no + " ke nilai awal?");
     };
@@ -784,7 +787,7 @@ function pasangKeluar() {
 }
 
 // ---------- tampilan balon ----------
-// Satu balon per akun: luas sebanding balance (akun sen dibagi 100 supaya setara USD), warna = floating (hijau untung, merah rugi, biru tanpa
+// Satu balon per akun (baris atas = nama VPS, lalu nama akun, balance, floating): luas sebanding balance (akun sen dibagi 100 supaya setara USD), warna = floating (hijau untung, merah rugi, biru tanpa
 // posisi), abu-abu pudar = data VPS terlambat. Balon melayang dan saling memantul; ketuk balon = detail akun itu.
 const SIMPAN_BALON = "hawkDashBalon";
 let modeBalon = false, balon = {}, animBalon = 0, waktuBalon = 0;
@@ -839,7 +842,7 @@ function tampilBalon() {
     if (!b) {
       const el = document.createElement("div");
       el.className = "balon";
-      el.innerHTML = '<span class="nm"></span><span class="bl"></span><span class="fl"></span><span class="tali"></span>';
+      el.innerHTML = '<span class="vp"></span><span class="nm"></span><span class="bl"></span><span class="fl"></span><span class="tali"></span>';
       el.onclick = () => { pilihAkun = D.akun.findIndex(x => x.login === b.login); gantiBalon(false); };
       langit.appendChild(el);
       const sudut = Math.random() * Math.PI * 2, laju = 18 + Math.random() * 22;
@@ -851,6 +854,7 @@ function tampilBalon() {
     b.el.style.background = "radial-gradient(circle at 35% 30%, hsl(" + h + "," + s + "%," + Math.min(l + 22, 85) + "%), " + w + " 60%, hsl(" + h + "," + s + "%," + Math.max(l - 14, 12) + "%))";
     b.el.classList.toggle("basi", !!a.basi);
     b.el.title = a.login + " · " + a.nama + " · " + a.vps + " · balance " + uang(a.bal) + " " + a.cur + " · floating " + tanda(a.fl);
+    b.el.querySelector(".vp").textContent = a.vps || "";
     b.el.querySelector(".nm").textContent = (a.nama || a.login).split(" ")[0];
     b.el.querySelector(".bl").textContent = ringkasUang(a.bal) + (akunSen(a) ? "¢" : "");
     b.el.querySelector(".fl").textContent = Math.abs(a.fl) < 0.005 ? "" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl);
@@ -874,6 +878,7 @@ function ukurBalon() {
     b.rT = Math.min(rMaks, Math.max(rMin, k * Math.sqrt(b.bal)));
     const f = Math.max(9, Math.min(24, b.rT / 3.6));
     b.el.style.fontSize = f + "px";
+    b.el.querySelector(".vp").style.display = b.rT < 40 ? "none" : "";
     b.el.querySelector(".nm").style.display = b.rT < 34 ? "none" : "";
     b.el.querySelector(".fl").style.display = b.rT < 44 ? "none" : "";
     b.el.querySelector(".fl").style.fontSize = Math.max(9, f * 0.72) + "px";
