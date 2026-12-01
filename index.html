@@ -247,6 +247,9 @@ async function bukaZlib(bytes) {
   return inflateZlib(bytes);
 }
 
+// Versi EA dari kolom 6 baris S ("(c) hawk V-11226" -> "V-11226"); "" = EA lama yang belum mengirim versi.
+const versiPendek = s => String(s || "").replace(/^\(c\)\s*hawk\s*/i, "").trim().slice(0, 24);
+
 function urai(teks) {
   const d = { vps: "", ts: 0, peran: 1, akun: [] }, akun = {};
   for (const b of teks.split("\n")) {
@@ -254,14 +257,16 @@ function urai(teks) {
     if (f[0] === "H" && f.length >= 5) { d.vps = f[2]; d.ts = +f[3]; d.peran = +f[4]; }
     else if (f[0] === "A" && f.length >= 14) {
       const a = { login: f[1], nama: f[2], broker: f[3], cur: f[4], bal: +f[5], eq: +f[6], fl: +f[7], ml: +f[8], demo: f[9] === "1",
-                  npos: +f[11], lot: +f[12], ts: +f[13], chart: [] };
+                  npos: +f[11], lot: +f[12], ts: +f[13], chart: [], versi: [] };
       akun[a.login] = a; d.akun.push(a);
     } else if (f[0] === "S" && f.length >= 5 && akun[f[1]]) {
-      // Satu kartu per simbol (dua chart simbol sama di satu akun tidak boleh membuat perintah ganda).
-      if (!akun[f[1]].chart.some(x => x.sym === f[2])) akun[f[1]].chart.push({ sym: f[2], digit: +f[3], tp: f[4], hawk: [] });
+      // Satu kartu per simbol (dua chart simbol sama di satu akun tidak boleh membuat perintah ganda). Kolom 6 = versi EA (sejak V-11226).
+      const v = versiPendek(f[5]);
+      if (v && akun[f[1]].versi.indexOf(v) < 0) akun[f[1]].versi.push(v);
+      if (!akun[f[1]].chart.some(x => x.sym === f[2])) akun[f[1]].chart.push({ sym: f[2], digit: +f[3], tp: f[4], versi: v, hawk: [] });
     } else if (f[0] === "W" && f.length >= 32 && akun[f[1]]) {
       let c = akun[f[1]].chart.find(x => x.sym === f[2]);
-      if (!c) { c = { sym: f[2], digit: 5, tp: "0", hawk: [] }; akun[f[1]].chart.push(c); }
+      if (!c) { c = { sym: f[2], digit: 5, tp: "0", versi: "", hawk: [] }; akun[f[1]].chart.push(c); }
       if (c.hawk.some(x => x.no === f[3])) continue;
       // 24 parameter sejak V-301126 (riskPct, remDD, remHarian); 21 sejak tutupDini dan LS 07 (eq+/eq-); EA lama 18. Yang tidak dikirim dianggap 0.
       const np = f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18, p = f.slice(9, 9 + np);
@@ -449,21 +454,32 @@ const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.
 
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07, 9 = LS Param 09. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
-  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off, 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
+  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 6 mulai 0.3, lainnya 0.1; 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
   + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak pindah terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1.</li>"
   + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
   + "<li>Diversity / Zona a / Teknik b / TF / Untuk (kartu TP): buat Hawk di akun yang sedang dipilih (Untuk = Akun ini) atau di semua akun dashboard (Untuk = Semua akun); dikirim dengan OK paling kanan dan dikonfirmasi dulu (Akun ... SAJA / SEMUA n akun). Ganti akun = Diversity kembali -. Diversity = tipe Hawk: F1-3 = Farmer1-3, H1-3 = Hunter1-3, S1-3 = Soldier1-3, F1H1S1 / F2H2S2 / F3H3S3 = nomor 1 / 2 / 3 dari tiap kelompok, Hawk1-9 = semua (mis. a 3, b 8, F1H1S1 = Hawk 381 384 387). TF = TF harga (E, X, x mengikuti tipe); Hawk yang sudah ada dilewati. - = mati. Angka di depan pilihan Diversity = kode D; kode MT5 abeDi yang tampil bisa juga diisi langsung di TP LS Kendali MT5 atau di kotak TP baru (a, b, e TF 1-7, D, i 0 akun ini / 1 semua akun; mis. 38190 = Hawk1-9 ab 38 TF M1 akun ini).</li>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Hawk = kotak Hawk itu saja. Reset = Hawk ini kembali ke nilai awal tipe Hawk (seperti TP 5). Tutup = tutup semua posisi + pending Hawk ini (Hawk tetap jalan).</li>"
+  + "<li>Versi EA tampil di kartu akun (merah = EA lama yang belum mengirim versi, atau chart akun itu beda versi); bila versi antar akun berbeda, judul dashboard menandainya merah: ada EA yang belum ter-update.</li>"
   + "<li>Layar lebar (iPad miring, laptop): semua akun dan semua Hawk tampil berjejer; klik kartu akun untuk melihat Hawk-nya.</li>"
   + "<li>Hasil dikirim bot ke grup laporan; data di sini diperbarui otomatis sesudah perintah (atau ketik /dash).</li></ul></details>";
+
+// Versi EA satu akun (semua chart-nya) dan ringkasan semua akun di dashboard: beda versi = ada EA yang belum ter-update.
+const versiAkun = x => (x.versi && x.versi.length ? x.versi.join(" + ") : "lama");
+function ringkasVersi() {
+  const n = {};
+  D.akun.forEach(x => { const v = versiAkun(x); n[v] = (n[v] || 0) + 1; });
+  const k = Object.keys(n);
+  if (k.length <= 1) return k.length ? " · EA " + esc(k[0]) : "";
+  return ' · <b class="neg">EA beda versi: ' + k.map(v => esc(v) + " (" + n[v] + " akun)").join(", ") + "</b>";
+}
 
 // Kartu ringkasan akun. i >= 0 = kartu yang bisa diklik di layar lebar (on = akun terpilih).
 function kartuAkun(x, i, on) {
   return '<div class="card akun' + (on ? " on" : "") + '"' + (i >= 0 ? ' data-akun="' + i + '"' : "") + "><h2>" + esc(x.login) + (x.nama ? " · " + esc(x.nama) : "")
      + '<span class="badge">' + (x.demo ? "DEMO" : "REAL") + "</span>" + (x.vps ? '<span class="badge">' + esc(x.vps) + "</span>" : "")
      + (i >= 0 && adaUbahAkun(x) ? '<span class="dot"></span>' : "") + "</h2>"
-     + '<div class="muted">' + esc(x.broker) + '</div><div class="grid">'
+     + '<div class="muted">' + esc(x.broker) + ' · EA <span class="' + (x.versi && x.versi.length === 1 ? "" : "neg") + '">' + esc(versiAkun(x)) + '</span></div><div class="grid">'
      + "<div>Balance <b>" + uang(x.bal) + " " + esc(x.cur) + "</b></div><div>Equity <b>" + uang(x.eq) + "</b></div>"
      + '<div>Floating <b class="' + (x.fl >= 0 ? "pos" : "neg") + '">' + tanda(x.fl) + '</b></div><div>Margin level <b class="' + (x.ml > 0 && x.ml < 300 ? "neg" : "") + '">'
      + (x.ml > 0 ? uang(x.ml) + "%" : "-") + "</b></div><div>Posisi <b>" + x.npos + "</b> · " + angka(x.lot, 2) + ' lot</div><div class="muted' + (x.basi ? " neg" : "") + '">data '
@@ -538,7 +554,7 @@ function tampil() {
   if (!D.akun.length) { app.innerHTML = '<div class="err">Tidak ada akun di data ini.</div>'; return; }
   const a = akunIni(), c = chartIni(a), salah = semuaSalah(), lebar = modeLebar;
   let h = '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb()
-        : "Dashboard hawk" + (D.vps ? " " + esc(D.vps) : "") + (D.peran === 2 ? " (tamu)" : "") + " · data " + jamWIB(D.ts) + " WIB · ketik /dash di bot untuk data terbaru")
+        : "Dashboard hawk" + (D.vps ? " " + esc(D.vps) : "") + (D.peran === 2 ? " (tamu)" : "") + ringkasVersi() + " · data " + jamWIB(D.ts) + " WIB · ketik /dash di bot untuk data terbaru")
         + "</div>" + (WEB ? '<button class="ghost kecil" id="kebalon">&#x1F388; Balon</button><button class="ghost kecil" id="keluar">Keluar</button>'
         : bisaPenuh() ? '<button class="ghost kecil" id="penuh">' + (tg.isFullscreen ? "Keluar layar penuh" : "&#x26F6; Layar penuh") + "</button>" : "") + "</div>"
         + (WEB ? peringatanWeb() : "");
@@ -634,8 +650,10 @@ function pasang() {
     const w = c.hawk[+b.dataset.reset];
     b.onclick = () => {
       Object.keys(ubah).filter(k => k.startsWith(awalan(a, c, w))).forEach(k => delete ubah[k]);
+      // EA yang mengirim versi (V-11226+) memberi Hawk baru zona a = 6 cekSideways .3 saat reset; EA lama dan ab lain .1.
+      const sw = /^6\d\d$/.test(String(w.no)) && c.versi ? ".3 (Alligator)" : ".1";
       kirim(["@" + a.login + " " + c.sym + " " + w.no + " reset 1"],
-            [a.login + " " + c.sym + " Hawk " + w.no + ": RESET ke nilai awal (parameter, TF, Loop 99, follow mati, cekSideways .1)"], "Reset Hawk " + w.no + " ke nilai awal?");
+            [a.login + " " + c.sym + " Hawk " + w.no + ": RESET ke nilai awal (parameter, TF, Loop 99, follow mati, cekSideways " + sw + ")"], "Reset Hawk " + w.no + " ke nilai awal?");
     };
   });
   document.querySelectorAll("[data-tutup]").forEach(b => {
@@ -696,7 +714,7 @@ function layarPin(pesan) {
 }
 
 function kepalaWeb() {
-  return "Dashboard hawk" + (webInfo.grup ? " · <b>" + esc(webInfo.grup) + "</b>" : "") + " · " + webInfo.komp.length + " VPS · " + D.akun.length + " akun · diperbarui " + jamWIB(webInfo.kini, true) + " WIB"
+  return "Dashboard hawk" + (webInfo.grup ? " · <b>" + esc(webInfo.grup) + "</b>" : "") + " · " + webInfo.komp.length + " VPS · " + D.akun.length + " akun" + ringkasVersi() + " · diperbarui " + jamWIB(webInfo.kini, true) + " WIB"
        + (webInfo.putus ? ' · <span class="neg">koneksi terputus, mencoba lagi...</span>' : " · otomatis tiap " + WEB_JEDA / 1000 + " detik");
 }
 
