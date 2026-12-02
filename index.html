@@ -132,7 +132,7 @@ const P = { MM: 0, lot: 1, maxLevel: 2, marginLev: 3, xLot: 4, useTR: 5, exitUSD
 // baru = parameter sejak V-301126: dikunci bila EA akun itu masih mengirim 21 parameter (EA lama tidak mengenal namanya). Tiga kotak Price / SL / TP; cap = keterangan tepat di
 // atas kotak ("sebelum koma . sesudah koma" bila satu kotak berisi dua nilai).
 const BARIS = [
-  { no: "0", sel: [{ konf: "harga", cap: "TF abhcEeXx . Loop" }, { konf: "sl", cap: "pindah . sideways" }, { konf: "tp", cap: "follow akun . level" }] },
+  { no: "0", sel: [{ konf: "harga", cap: "TF abhcEeXx . Loop" }, { konf: "sl", cap: "newMagic . sideways" }, { konf: "tp", cap: "follow akun . level" }] },
   { no: "1", sel: [{ k: "risk", bulat: true, baru: true, cap: "riskPct % (0 = mati)" }, { k: "lot", cap: "lot awal (0 = MM)" }, { k: "MM", cap: "MM" }] },
   { no: "2", sel: [{ k: "maxLevel", bulat: true, cap: "maxLevel" }, { k: "marginLev", cap: "marginLev" }, { k: "xLot", cap: "xLot" }] },
   { no: "3", sel: [{ k: "useTR", bulat: true, cap: "useTR 0/1" }, { gabung: ["exitUSD", "addP"], cap: "exitUSD . add+" }, { k: "exitPct", cap: "exit %" }] },
@@ -301,7 +301,7 @@ function angka(x, des) {
   if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
   return s === "-0" ? "0" : s;
 }
-// Isi awal kotak (SL LS konfigurasi tanpa 9 di depan: 0.1 / 0.0, atau abhcEeXx.S saat pindah menunggu).
+// Isi awal kotak (SL LS konfigurasi tanpa 9 di depan: 0.1 / 0.0, atau newMagic abhcEeXx.S saat masih menunggu).
 function nilaiAwal(h, sel, digit) {
   if (!sel) return "";
   if (sel.konf) {
@@ -327,7 +327,7 @@ function teksAngka(s, des) {
   return s.replace(/\.$/, "");
 }
 
-// Pasangan "nama nilai" dari kotak yang diubah pada satu Hawk; kotak tidak sah masuk salah. slkonf (mungkin pindah Hawk) selalu terakhir,
+// Pasangan "nama nilai" dari kotak yang diubah pada satu Hawk; kotak tidak sah masuk salah. slkonf (mungkin newMagic) selalu terakhir,
 // karena konf / follow sesudahnya akan menulis ulang SL LS konfigurasi.
 function pasanganHawk(a, c, h, salah) {
   const pas = [], akhir = [];
@@ -463,8 +463,8 @@ const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.
 
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07, 9 = LS Param 09. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
-  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · pindah . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 9 mulai 0.3, lainnya 0.1; 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
-  + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak pindah terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1.</li>"
+  + "<li>Baris 0: TF abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · newMagic . sideways (0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 9 mulai 0.3, lainnya 0.1; newMagic 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
+  + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak newMagic terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1.</li>"
   + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
   + "<li>Diversity / Zona a / Teknik b / TF / Untuk (kartu TP): buat Hawk di akun yang sedang dipilih (Untuk = Akun ini) atau di semua akun dashboard (Untuk = Semua akun); dikirim dengan OK paling kanan dan dikonfirmasi dulu (Akun ... SAJA / SEMUA n akun). Ganti akun = Diversity kembali -. Diversity = tipe Hawk: F1-3 = Farmer1-3, H1-3 = Hunter1-3, S1-3 = Soldier1-3, F1H1S1 / F2H2S2 / F3H3S3 = nomor 1 / 2 / 3 dari tiap kelompok, Hawk1-9 = semua (mis. a 3, b 8, F1H1S1 = Hawk 381 384 387). TF = TF harga (E, X, x mengikuti tipe); Hawk yang sudah ada dilewati. - = mati. Angka di depan pilihan Diversity = kode D; kode MT5 abeDi yang tampil bisa juga diisi langsung di TP LS Kendali MT5 atau di kotak TP baru (a, b, e TF 1-7, D, i 0 akun ini / 1 semua akun; mis. 38190 = Hawk1-9 ab 38 TF M1 akun ini).</li>"
@@ -501,7 +501,7 @@ function namaTipe(t) {
   return n && /^[FHSM]\d$/.test(t) ? n + t.charAt(1) : t;
 }
 
-// Pulldown a / b / e di samping nomor konfigurasi (Hawk 3 digit abh): mengisi kotak pindah (SL baris 0) dengan abhcEeXx baru, dikirim dengan OK.
+// Pulldown a / b / e di samping nomor konfigurasi (Hawk 3 digit abh): mengisi kotak newMagic (SL baris 0) dengan abhcEeXx baru, dikirim dengan OK.
 // c dan h tetap; E, X, x mengikuti ciri tipe Hawk seperti TF awal EA (PrasetTF): E = e + 0/1/2 untuk tipe 1·4·7 / 2·5·8 / 3·6·9, +1 untuk paket RSI
 // (b 5/6), X = E, x = e (mis. tipe 9, e M5 = 4242). Manual0: E = e (+1 RSI).
 // Zona a: 1-5 dan 9 (ALG; a = 6 sampai V-11226a).
@@ -514,7 +514,7 @@ function kodeAbe(w, a, b, e, c) {
   const tipe = +w.no.charAt(2), E = e + (tipe >= 1 ? (tipe - 1) % 3 : 0) + (b === 5 || b === 6 ? 1 : 0);
   return E > 7 ? null : "" + a + b + tipe + c + E + e + E + e;
 }
-// Konfigurasi yang dituju sekarang: isi kotak pindah bila berupa abhcEeXx (pindah belum dikirim), selain itu harga LS konfigurasi.
+// Konfigurasi yang dituju sekarang: isi kotak newMagic bila berupa abhcEeXx (newMagic belum dikirim), selain itu harga LS konfigurasi.
 function abeKini(a, c, w) {
   const key = kunciSel(a, c, w, 0, 1), awal = nilaiAwal(w, BARIS[0].sel[1]);
   const [bul, pec = ""] = String(key in ubah ? ubah[key] : awal).replace(",", ".").split(".");
@@ -628,7 +628,7 @@ function pasang() {
       const v = {}; document.querySelectorAll('select[data-abe="' + s.dataset.abe + '"]').forEach(x => { v[x.dataset.jenis] = +x.value; });
       const kode = kodeAbe(w, v.a, v.b, v.e, k.d[3]), swAwal = nilaiAwal(w, BARIS[0].sel[1]).split(".")[1] || "1";
       if (!kode) { alertTg("TF zona untuk pilihan ini melewati MN1; pilih TF lebih kecil."); tampil(); return; }
-      // Kembali ke a / b / e semula = tidak ada pindah (sideways yang sudah diubah tetap dikirim).
+      // Kembali ke a / b / e semula = tidak ada newMagic (sideways yang sudah diubah tetap dikirim).
       if (v.a === +h0[0] && v.b === +h0[1] && v.e === +h0[5]) { if (k.sw === swAwal) delete ubah[k.key]; else ubah[k.key] = "0." + k.sw; }
       else ubah[k.key] = kode + "." + k.sw;
       tampil();
