@@ -684,11 +684,16 @@ if (tg && tg.onEvent) {
 
 // ---------- dashboard web (browser biasa, hanya lihat) ----------
 // Mode server (hawkServer di VPS sendiri menyisipkan window.HAWK_SERVER): data dari /api/d2 dan perintah ke /api/d3 server yang sama, login sesi
-// server menggantikan PIN (penonton = semua akun hanya lihat). Tanpa itu = relay Cloudflare dengan PIN.
+// server menggantikan PIN (penonton = semua akun hanya lihat). Tanpa itu = relay Cloudflare dengan PIN. Token sesi dari halaman masuk server
+// (sessionStorage/localStorage "hawkSesi") ikut dikirim lewat header karena Safari iPad kadang tidak menyertakan cookie pada fetch.
 const SRV = !!window.HAWK_SERVER;
 const RELAY_D2 = SRV ? "/api/d2" : "https://minihawk-relay.minihawk.workers.dev/d2";
 const RELAY_D3 = SRV ? "/api/d3" : "https://minihawk-relay.minihawk.workers.dev/d3";
-const KEPALA_WEB = SRV ? { "X-Hawk": "1" } : undefined;
+const KEPALA_WEB = SRV ? (() => {
+  let t = "";
+  try { t = sessionStorage.getItem("hawkSesi") || localStorage.getItem("hawkSesi") || ""; } catch (e) {}
+  return t ? { "X-Hawk": "1", "X-Hawk-Sesi": t } : { "X-Hawk": "1" };
+})() : undefined;
 const SIMPAN_PIN = "hawkDashPin";
 const WEB_JEDA = 5000;   // ms antar pembaruan data selama halaman terlihat
 const WEB_BASI = 60;     // detik: kiriman komputer lebih tua dari ini = ditandai terlambat
@@ -896,7 +901,10 @@ function ukurBalon() {
     b.rT = Math.min(rMaks, Math.max(rMin, k * Math.sqrt(b.bal)));
     const f = Math.max(9, Math.min(24, b.rT / 3.6));
     b.el.style.fontSize = f + "px";
-    b.el.querySelector(".vp").style.display = b.rT < 40 ? "none" : "";
+    // Nama VPS selalu tampil: minimal 9px; di balon kecil boleh melewati tepi balon (bayangan teks menjaga keterbacaan).
+    const vp = b.el.querySelector(".vp");
+    vp.style.fontSize = Math.max(9, f * 0.62) + "px";
+    vp.style.maxWidth = b.rT < 40 ? "170%" : "";
     b.el.querySelector(".nm").style.display = b.rT < 34 ? "none" : "";
     b.el.querySelector(".fl").style.display = b.rT < 44 ? "none" : "";
     b.el.querySelector(".fl").style.fontSize = Math.max(9, f * 0.72) + "px";
