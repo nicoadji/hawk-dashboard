@@ -8,7 +8,9 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <!--
   Dashboard hawk (Telegram Mini App). Halaman statis: data EA ikut di fragmen URL (#v1.{zlib base64url}) yang dibuat penjaga bot
-  (hawkTelegram.mqh, TgDashKirim) dan tidak pernah dikirim ke server halaman ini. Tombol OK / Reset / Tutup mengirim baris perintah channel
+  (hawkTelegram.mqh, TgDashKirim). Sejak V-21226a fragmen juga membawa tiket live (".k1.{tiket}", TgDashTiket): halaman lalu membaca data
+  terbaru komputer itu dari relay POST /d4 tiap WEB_JEDA milidetik (tamu hanya akun tamu; tiket habis = data terakhir tetap tampil).
+  Tombol OK / Reset / Tutup mengirim baris perintah channel
   ("@{akun} {simbol} ...") ke bot lewat Telegram.WebApp.sendData; EA menjalankannya seperti perintah channel.
   Dibuka di browser biasa (tanpa fragmen, di luar Telegram) = dashboard web: minta PIN pemilik, membaca data terakhir semua komputer dari relay
   POST /d2 (dikirim penjaga tiap komputer ke /d1, TgWebKirim) dan memperbaruinya otomatis tiap WEB_JEDA milidetik (ditunda selama kotak diketik).
@@ -102,6 +104,9 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
                 border-bottom: 0; border-top: 8px solid var(--warna); }
 .balon .tali { position: absolute; left: 50%; top: 100%; width: 1px; height: 40%; margin-top: 6px; background: rgba(255,255,255,.28); pointer-events: none; }
 .balon .vp { font-size: .62em; opacity: .9; max-width: 72%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Tanda live: berkedip sekali tiap data baru (kepala halaman ditulis ulang tiap pembaruan). */
+.live { color: var(--green); font-weight: 700; animation: kedip 1.2s ease-out 1; }
+@keyframes kedip { 0% { opacity: .15; } 35% { opacity: 1; } 100% { opacity: .85; } }
 .ketvps { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12px; }
 .ketvps span { display: inline-flex; align-items: center; gap: 5px; }
 .ketvps i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
@@ -559,8 +564,7 @@ function tampil() {
   app.classList.toggle("lebar", modeLebar);
   if (!D.akun.length) { app.innerHTML = '<div class="err">Tidak ada akun di data ini.</div>'; return; }
   const a = akunIni(), c = chartIni(a), salah = semuaSalah(), lebar = modeLebar;
-  let h = '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb()
-        : "Dashboard hawk" + (D.vps ? " " + esc(D.vps) : "") + (D.peran === 2 ? " (tamu)" : "") + ringkasVersi() + " · data " + jamWIB(D.ts) + " WIB · ketik /dash di bot untuk data terbaru")
+  let h = '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg())
         + "</div>" + (WEB ? '<button class="ghost kecil" id="kebalon">&#x1F388; Balon</button><button class="ghost kecil" id="keluar">Keluar</button>'
         : bisaPenuh() ? '<button class="ghost kecil" id="penuh">' + (tg.isFullscreen ? "Keluar layar penuh" : "&#x26F6; Layar penuh") + "</button>" : "") + "</div>"
         + (WEB ? peringatanWeb() : "");
@@ -724,10 +728,48 @@ function layarPin(pesan) {
   };
 }
 
+const TANDA_LIVE = '<span class="live">&#9679; live</span>';
 function kepalaWeb() {
-  return "Dashboard hawk" + (webInfo.grup ? " · <b>" + esc(webInfo.grup) + "</b>" : "") + " · " + webInfo.komp.length + " VPS · " + D.akun.length + " akun" + ringkasVersi() + " · diperbarui " + jamWIB(webInfo.kini, true) + " WIB"
+  return (webInfo.putus ? "" : TANDA_LIVE + " ") + "Dashboard hawk" + (webInfo.grup ? " · <b>" + esc(webInfo.grup) + "</b>" : "") + " · " + webInfo.komp.length + " VPS · " + D.akun.length + " akun" + ringkasVersi() + " · diperbarui " + jamWIB(webInfo.kini, true) + " WIB"
        + (webInfo.putus ? ' · <span class="neg">koneksi terputus, mencoba lagi...</span>' : " · otomatis tiap " + WEB_JEDA / 1000 + " detik");
 }
+
+// Mini App Telegram: tiket live dari EA (V-21226a) = data terbaru komputer ini dari relay /d4 tiap WEB_JEDA; tanpa tiket / tiket habis = data
+// di URL tombol (ketik /dash untuk yang terbaru).
+const RELAY_D4 = "https://minihawk-relay.minihawk.workers.dev/d4";
+let tiketTg = "", jedaTg = 0, tgLive = { kini: 0, ok: false, basi: false, pesan: "" };
+function kepalaTg() {
+  const awal = "Dashboard hawk" + (D.vps ? " " + esc(D.vps) : "") + (D.peran === 2 ? " (tamu)" : "") + ringkasVersi();
+  if (tiketTg && tgLive.ok)
+    return TANDA_LIVE + " " + awal + " · diperbarui " + jamWIB(tgLive.kini, true) + " WIB · otomatis tiap " + WEB_JEDA / 1000 + " detik"
+         + (tgLive.basi ? ' · <span class="neg">VPS terlambat mengirim data (terakhir ' + jamWIB(D.ts, true) + " WIB)</span>" : "");
+  return awal + " · data " + jamWIB(D.ts) + " WIB" + (tgLive.pesan ? ' · <span class="neg">' + esc(tgLive.pesan) + "</span>"
+         : tiketTg ? " · menghubungkan data live..." : " · ketik /dash di bot untuk data terbaru");
+}
+async function ambilTg() {
+  clearTimeout(jedaTg);
+  if (!tiketTg || document.hidden) return;
+  try {
+    const r = await fetch(RELAY_D4, { method: "POST", body: tiketTg, cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 400) {
+      tiketTg = ""; tgLive = { kini: 0, ok: false, basi: false, pesan: "tombol ini sudah kedaluwarsa, ketik /dash untuk tombol baru" };
+      gambarTg();
+      return;
+    }
+    const baru = r.ok && typeof j.teks === "string" ? urai(j.teks) : null;
+    if (baru && baru.akun.length) {
+      const lama = D && D.akun.length ? akunIni().login : null;
+      D = baru;
+      if (lama) pilihAkun = Math.max(0, D.akun.findIndex(x => x.login === lama));
+      tgLive = { kini: j.kini, ok: true, basi: j.kini - j.ts > WEB_BASI, pesan: "" };
+    } else tgLive.ok = false;
+  } catch (e) { tgLive.ok = false; }
+  gambarTg();
+  jedaTg = setTimeout(ambilTg, WEB_JEDA);
+}
+function gambarTg() { if (sedangKetik()) renderTunda = true; else tampil(); }
+document.addEventListener("visibilitychange", () => { if (tiketTg) { if (document.hidden) clearTimeout(jedaTg); else ambilTg(); } });
 
 // VPS yang kirimannya terlambat (EA mati / VPS mati / internet VPS putus), lalu status perintah web 10 menit terakhir.
 function peringatanWeb() {
@@ -795,7 +837,7 @@ function pasangKeluar() {
 }
 
 // ---------- tampilan balon ----------
-// Satu balon per akun (baris atas = nama VPS, lalu nama akun, balance, floating): luas sebanding balance (akun sen dibagi 100 supaya setara USD), warna = floating (hijau untung, merah rugi, biru tanpa
+// Satu balon per akun (baris atas = nama VPS, lalu nama akun, equity, floating): luas sebanding balance (akun sen dibagi 100 supaya setara USD), warna = floating (hijau untung, merah rugi, biru tanpa
 // posisi), abu-abu pudar = data VPS terlambat. Balon melayang dan saling memantul; ketuk balon = detail akun itu.
 const SIMPAN_BALON = "hawkDashBalon";
 let modeBalon = false, balon = {}, animBalon = 0, waktuBalon = 0;
@@ -876,11 +918,12 @@ function tampilBalon() {
     b.el.style.background = "radial-gradient(circle at 35% 28%, rgba(255,255,255,.30), rgba(255,255,255,0) 42%), linear-gradient(to bottom, "
       + hsl(vw, 8) + " 0%, " + hsl(vw) + " 40%, " + hsl(vw, -6) + " 42%, " + hsl(fw, 10) + " 44%, " + w + " 72%, " + hsl(fw, -12) + " 100%)";
     b.el.classList.toggle("basi", !!a.basi);
-    b.el.title = a.login + " · " + a.nama + " · " + a.vps + " · balance " + uang(a.bal) + " " + a.cur + " · floating " + tanda(a.fl);
+    b.el.title = a.login + " · " + a.nama + " · " + a.vps + " · equity " + uang(a.eq) + " " + a.cur + " · balance " + uang(a.bal) + " · floating " + tanda(a.fl);
     b.el.querySelector(".vp").textContent = a.vps || "";
     b.el.querySelector(".nm").textContent = (a.nama || a.login).split(" ")[0];
-    b.el.querySelector(".bl").textContent = ringkasUang(a.bal) + (akunSen(a) ? "¢" : "");
-    b.el.querySelector(".fl").textContent = Math.abs(a.fl) < 0.005 ? "" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl);
+    // Angka yang bergerak tiap pembaruan: equity (besar balon tetap mengikuti balance) dan floating (selalu tampil, 0 = "0").
+    b.el.querySelector(".bl").textContent = ringkasUang(a.eq) + (akunSen(a) ? "¢" : "");
+    b.el.querySelector(".fl").textContent = Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl);
     b.bal = Math.max(0, balanceUSD(a));
   });
   for (const k of Object.keys(balon)) if (!ada.has(k)) { balon[k].el.remove(); delete balon[k]; }
@@ -906,7 +949,6 @@ function ukurBalon() {
     vp.style.fontSize = Math.max(9, f * 0.62) + "px";
     vp.style.maxWidth = b.rT < 40 ? "170%" : "";
     b.el.querySelector(".nm").style.display = b.rT < 34 ? "none" : "";
-    b.el.querySelector(".fl").style.display = b.rT < 44 ? "none" : "";
     b.el.querySelector(".fl").style.fontSize = Math.max(9, f * 0.72) + "px";
   }
 }
@@ -1015,7 +1057,10 @@ document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (d
     if (!m) throw new Error("Data tidak ada. Buka halaman ini dari tombol Dashboard di chat bot hawk (ketik /dash).");
     D = urai(new TextDecoder("utf-8").decode(await bukaZlib(b64url(m[1]))));
     if (!D.ts) throw new Error("Data dashboard rusak. Ketik /dash di bot untuk tombol baru.");
+    const t = /\.k1\.([0-9a-f]{16,32}\.[12]\.\d{9,11}\.[0-9a-f]{64})/.exec(location.hash || "");
+    if (t) tiketTg = t[1];
     tampil();
+    if (tiketTg) ambilTg();
   } catch (e) {
     app.innerHTML = '<div class="err">' + esc(e.message || e) + "</div>";
   }
