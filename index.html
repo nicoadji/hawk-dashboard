@@ -838,7 +838,7 @@ function pasangKeluar() {
 
 // ---------- tampilan balon ----------
 // Satu balon per akun (baris atas = nama VPS, lalu nama akun, equity, floating): luas sebanding balance (akun sen dibagi 100 supaya setara USD), warna = floating (hijau untung, merah rugi, biru tanpa
-// posisi), abu-abu pudar = data VPS terlambat. Balon melayang dan saling memantul; ketuk balon = detail akun itu.
+// posisi), abu-abu pudar = data VPS terlambat. Balon melayang, berkumpul per VPS (titik kumpul titikVPS), dan saling memantul; ketuk balon = detail akun itu.
 const SIMPAN_BALON = "hawkDashBalon";
 let modeBalon = false, balon = {}, animBalon = 0, waktuBalon = 0;
 try { modeBalon = localStorage.getItem(SIMPAN_BALON) === "1"; } catch (e) {}
@@ -909,9 +909,10 @@ function tampilBalon() {
       el.onclick = () => { pilihAkun = D.akun.findIndex(x => x.login === b.login); gantiBalon(false); };
       langit.appendChild(el);
       const sudut = Math.random() * Math.PI * 2, laju = 18 + Math.random() * 22;
-      b = balon[a.login] = { login: a.login, el, x: W * (0.15 + 0.7 * Math.random()), y: H * (0.15 + 0.7 * Math.random()), vx: Math.cos(sudut) * laju,
+      b = balon[a.login] = { login: a.login, el, x: NaN, y: NaN, vx: Math.cos(sudut) * laju,
                              vy: Math.sin(sudut) * laju, r: 0, rT: 0, fase: Math.random() * 6.28 };
     }
+    b.vps = a.vps || "";
     // Dua warna: atas = warna VPS (garis batas sedikit di atas tengah, tempat nama VPS), bawah = warna floating; kilau putih di kiri atas.
     const fw = warnaBalon(a), vw = peta[a.vps || ""] || PALET_VPS[0], w = hsl(fw);
     b.el.style.setProperty("--warna", w);
@@ -931,6 +932,26 @@ function tampilBalon() {
   if (!animBalon) { waktuBalon = performance.now(); animBalon = requestAnimationFrame(geserBalon); }
 }
 
+// Titik kumpul per VPS: langit dibagi kotak per VPS (urut nama, sama dengan legenda warna), luas kotak sebanding total balance VPS itu (baris
+// setinggi jumlah bobotnya, lebar kotak dalam baris sebanding bobotnya; minimal 1/3 rata-rata supaya VPS kecil tetap punya tempat). Balon ditarik
+// pelan ke tengah kotak VPS-nya sehingga akun satu VPS berkumpul. Satu VPS saja = tanpa titik (balon bebas memenuhi langit).
+let titikBalon = null;
+function titikVPS(nama, bobot, W, H) {
+  const n = nama.length, kol = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * W / H)))), bar = Math.ceil(n / kol), t = {};
+  const rata = nama.reduce((s, v) => s + bobot[v], 0) / n || 1, w = v => Math.max(bobot[v], rata / 3);
+  const baris = []; for (let r = 0; r < bar; r++) baris.push(nama.slice(r * kol, r * kol + kol));
+  const totalBaris = baris.map(br => br.reduce((s, v) => s + w(v), 0)), semua = totalBaris.reduce((s, x) => s + x, 0);
+  let y0 = 0;
+  baris.forEach((br, r) => {
+    const tinggi = H * totalBaris[r] / semua;
+    let x0 = 0;
+    for (const v of br) { const lebar = W * w(v) / totalBaris[r]; t[v] = { x: x0 + lebar / 2, y: y0 + tinggi / 2 }; x0 += lebar; }
+    y0 += tinggi;
+  });
+  return t;
+}
+const TARIK_VPS = 1.5;   // 1/detik²: percepatan menuju titik VPS per piksel jarak
+
 // Jari-jari tujuan: luas semua balon ±40% langit (r sebanding akar balance), dengan batas kecil supaya tulisan tetap terbaca.
 function ukurBalon() {
   const langit = document.getElementById("langit");
@@ -938,6 +959,15 @@ function ukurBalon() {
   // Langit mengisi sisa layar di bawah kepala (tinggi kepala berbeda di HP dan laptop), supaya halaman tidak perlu digeser.
   langit.style.height = Math.max(320, window.innerHeight - (langit.getBoundingClientRect().top + window.scrollY) - 16) + "px";
   const W = langit.clientWidth, H = langit.clientHeight, daftar = Object.values(balon);
+  const namaVps = [...new Set(daftar.map(b => b.vps || ""))].sort((p, q) => p.localeCompare(q)), bobot = {};
+  for (const b of daftar) bobot[b.vps || ""] = (bobot[b.vps || ""] || 0) + b.bal;
+  titikBalon = namaVps.length > 1 ? titikVPS(namaVps, bobot, W, H) : null;
+  // Balon baru muncul di dekat titik VPS-nya (atau acak bila tanpa titik), tidak terjebak di kelompok lain.
+  for (const b of daftar) if (isNaN(b.x)) {
+    const t = titikBalon && titikBalon[b.vps || ""];
+    b.x = t ? t.x + (Math.random() - 0.5) * 60 : W * (0.15 + 0.7 * Math.random());
+    b.y = t ? t.y + (Math.random() - 0.5) * 60 : H * (0.15 + 0.7 * Math.random());
+  }
   const total = daftar.reduce((s, b) => s + b.bal, 0) || 1;
   const k = Math.sqrt(0.4 * W * H / (Math.PI * total)), rMin = Math.max(24, Math.min(W, H) * 0.045), rMaks = Math.min(W, H) * 0.32;
   for (const b of daftar) {
@@ -961,6 +991,8 @@ function geserBalon(kini) {
   for (const b of daftar) {
     b.r += (b.rT - b.r) * Math.min(1, dt * 3);
     b.fase += dt;
+    const t = titikBalon && titikBalon[b.vps || ""];
+    if (t) { b.vx += (t.x - b.x) * TARIK_VPS * dt; b.vy += (t.y - b.y) * TARIK_VPS * dt; }
     b.x += b.vx * dt; b.y += (b.vy + Math.sin(b.fase * 0.9) * 6) * dt;
     if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); } else if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
     if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy); } else if (b.y > H - b.r * 1.25) { b.y = H - b.r * 1.25; b.vy = -Math.abs(b.vy); }
@@ -978,8 +1010,8 @@ function geserBalon(kini) {
       p.vx += imp * mq * nx; p.vy += imp * mq * ny; q.vx -= imp * mp * nx; q.vy -= imp * mp * ny;
     }
   for (const b of daftar) {
-    // Kecepatan dijaga di 15-45 px/detik supaya tetap melayang pelan seperti screensaver.
-    const laju = Math.hypot(b.vx, b.vy), mau = Math.min(45, Math.max(15, laju));
+    // Kecepatan dijaga di 10-45 px/detik supaya tetap melayang pelan seperti screensaver (bawah 10 supaya balon bisa menetap di kelompok VPS-nya).
+    const laju = Math.hypot(b.vx, b.vy), mau = Math.min(45, Math.max(titikBalon ? 10 : 15, laju));
     if (laju > 0) { b.vx *= mau / laju; b.vy *= mau / laju; }
     b.el.style.width = 2 * b.r + "px"; b.el.style.height = 2.3 * b.r + "px";
     b.el.style.transform = "translate(" + (b.x - b.r) + "px," + (b.y - b.r * 1.15) + "px)";
