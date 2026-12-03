@@ -875,18 +875,18 @@ const poliCss = (n, ri, s0) => "clip-path:polygon(" + Array.from({ length: ri ? 
   return (50 + 50 * r * Math.cos(a)).toFixed(1) + "% " + (50 + 50 * r * Math.sin(a)).toFixed(1) + "%";
 }).join(",") + ")";
 const BENTUK_VPS = [
-  "border-radius:50% 50% 47% 47% / 54% 54% 46% 46%",                       // bulat
-  "clip-path:polygon(50% 0,100% 100%,0 100%)",                             // segitiga
-  "border-radius:12%;left:5%;right:5%;top:8%;bottom:0",                     // kotak
-  "border-radius:50%;left:15%;right:15%;transform:rotate(-30deg)",         // elips miring kiri
-  "border-radius:50%;left:15%;right:15%;transform:rotate(30deg)",          // elips miring kanan
-  poliCss(4, 0, -90),                                                      // belah ketupat
-  poliCss(5, 0, -90),                                                      // segi lima
-  poliCss(5, 0.55, -90),                                                   // bintang
-  "clip-path:polygon(0 0,100% 0,50% 100%)",                                // segitiga terbalik
-  poliCss(6, 0, 0),                                                        // segi enam
-  "border-radius:999px;top:20%;bottom:20%;left:-8%;right:-8%",             // kapsul
-  poliCss(8, 0, 22.5),                                                     // segi delapan
+  "border-radius:50% 50% 47% 47% / 54% 54% 46% 46%",                       // 1 bulat
+  poliCss(5, 0.55, -90),                                                   // 2 bintang
+  "clip-path:polygon(0 0,100% 0,50% 100%)",                                // 3 segitiga terbalik
+  "border-radius:50%;left:15%;right:15%;transform:rotate(-30deg)",         // 4 elips miring kiri
+  "border-radius:50%;left:15%;right:15%;transform:rotate(30deg)",          // 5 elips miring kanan
+  poliCss(4, 0, -90),                                                      // 6 belah ketupat (ujung ke bawah)
+  "border-radius:999px;top:20%;bottom:20%;left:-8%;right:-8%",             // 7 kapsul
+  "clip-path:polygon(50% 0,100% 100%,0 100%)",                             // 8 segitiga
+  "border-radius:12%;left:5%;right:5%;top:8%;bottom:0",                     // 9 kotak
+  poliCss(5, 0, -90),                                                      // 10 segi lima
+  poliCss(6, 0, 0),                                                        // 11 segi enam
+  poliCss(8, 0, 22.5),                                                     // 12 segi delapan
 ];
 function bentukVPS() {
   const nama = [...new Set(D.akun.map(a => a.vps || ""))].sort((p, q) => p.localeCompare(q)), peta = {};
