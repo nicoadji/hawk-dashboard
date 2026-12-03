@@ -103,9 +103,10 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 .balon .kulit { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; }
 .balon .kulit::before { content: ""; position: absolute; left: 24%; top: 16%; width: 20%; height: 14%; border-radius: 50%; background: rgba(255,255,255,.35); transform: rotate(-30deg); }
 .balon .vp, .balon .nm, .balon .bl, .balon .fl { position: relative; z-index: 1; }
-.balon::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent;
+/* Simpul dan tali di ujung bawah bentuk (--tx/--ty per bentuk VPS, TALI_VPS; bawaan tengah bawah). */
+.balon::after { content: ""; position: absolute; left: var(--tx, 50%); top: calc(var(--ty, 100%) - 1px); width: 0; height: 0; margin-left: -5px; border: 5px solid transparent;
                 border-bottom: 0; border-top: 8px solid var(--warna); }
-.balon .tali { position: absolute; left: 50%; top: 100%; width: 1px; height: 40%; margin-top: 6px; background: rgba(255,255,255,.28); pointer-events: none; }
+.balon .tali { position: absolute; left: var(--tx, 50%); top: var(--ty, 100%); width: 1px; height: 40%; margin-top: 6px; background: rgba(255,255,255,.28); pointer-events: none; }
 .balon .vp { font-size: .62em; opacity: .9; max-width: 72%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Tanda live: berkedip sekali tiap data baru (kepala halaman ditulis ulang tiap pembaruan). */
 .live { color: var(--green); font-weight: 700; animation: kedip 1.2s ease-out 1; }
@@ -876,7 +877,7 @@ const poliCss = (n, ri, s0) => "clip-path:polygon(" + Array.from({ length: ri ? 
 }).join(",") + ")";
 const BENTUK_VPS = [
   "border-radius:50% 50% 47% 47% / 54% 54% 46% 46%",                       // 1 bulat
-  poliCss(5, 0.55, -90),                                                   // 2 bintang
+  poliCss(5, 0.55, 90),                                                    // 2 bintang (satu ujung lancip ke bawah)
   "clip-path:polygon(0 0,100% 0,50% 100%)",                                // 3 segitiga terbalik
   "border-radius:50%;left:15%;right:15%;transform:rotate(-30deg)",         // 4 elips miring kiri
   "border-radius:50%;left:15%;right:15%;transform:rotate(30deg)",          // 5 elips miring kanan
@@ -888,9 +889,14 @@ const BENTUK_VPS = [
   poliCss(6, 0, 0),                                                        // 11 segi enam
   poliCss(8, 0, 22.5),                                                     // 12 segi delapan
 ];
+// Titik ujung bawah tiap bentuk (x% y% kotak balon lebar 2r × tinggi 2,3r) untuk simpul dan tali: elips miring = ujung sumbu panjang yang di bawah
+// (pusat ± 0,575r ke samping, 0,996r ke bawah), kapsul / segi-n = tepi bawahnya.
+const TALI_VPS = [["50%", "100%"], ["50%", "100%"], ["50%", "100%"], ["78.8%", "93.3%"], ["21.2%", "93.3%"], ["50%", "100%"], ["50%", "80%"],
+                  ["50%", "100%"], ["50%", "100%"], ["50%", "90.5%"], ["50%", "93.3%"], ["50%", "96.2%"]];
+// Nomor bentuk tiap VPS (urutan nama, sama dengan warna; berulang bila lebih dari 12 VPS).
 function bentukVPS() {
   const nama = [...new Set(D.akun.map(a => a.vps || ""))].sort((p, q) => p.localeCompare(q)), peta = {};
-  nama.forEach((n, i) => { peta[n] = BENTUK_VPS[i % BENTUK_VPS.length]; });
+  nama.forEach((n, i) => { peta[n] = i % BENTUK_VPS.length; });
   return peta;
 }
 
@@ -906,7 +912,7 @@ function kepalaBalon(peta) {
   let bal = 0, fl = 0, sen = 0;
   for (const a of D.akun) { bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++; }
   // Keterangan warna + bentuk VPS; hanya bila ada lebih dari satu VPS.
-  const bentuk = bentukVPS(), vps = Object.keys(bentuk), ket = vps.length > 1 ? '<div class="ketvps">' + vps.map(n => '<span><b class="ik"><i style="' + bentuk[n]
+  const bentuk = bentukVPS(), vps = Object.keys(bentuk), ket = vps.length > 1 ? '<div class="ketvps">' + vps.map(n => '<span><b class="ik"><i style="' + BENTUK_VPS[bentuk[n]]
             + ";background:" + hsl(peta[n]) + '"></i></b>'
             + esc(n || "-") + "</span>").join("") + "</div>" : "";
   return '<div class="kepala"><div class="muted">' + kepalaWeb() + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
@@ -946,7 +952,9 @@ function tampilBalon() {
     // Dua warna: atas = warna VPS (garis batas sedikit di atas tengah, tempat nama VPS), bawah = warna floating; kilau putih di kiri atas.
     const fw = warnaBalon(a), vw = peta[a.vps || ""] || PALET_VPS[0], w = hsl(fw);
     b.el.style.setProperty("--warna", w);
-    b.el.querySelector(".kulit").style.cssText = (bentuk[a.vps || ""] || BENTUK_VPS[0])
+    const nb = bentuk[a.vps || ""] || 0;
+    b.el.style.setProperty("--tx", TALI_VPS[nb][0]); b.el.style.setProperty("--ty", TALI_VPS[nb][1]);
+    b.el.querySelector(".kulit").style.cssText = BENTUK_VPS[nb]
       + ";background:radial-gradient(circle at 35% 28%, rgba(255,255,255,.30), rgba(255,255,255,0) 42%), linear-gradient(to bottom, "
       + hsl(vw, 8) + " 0%, " + hsl(vw) + " 40%, " + hsl(vw, -6) + " 42%, " + hsl(fw, 10) + " 44%, " + w + " 72%, " + hsl(fw, -12) + " 100%)";
     b.el.classList.toggle("basi", !!a.basi);
