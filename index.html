@@ -16,7 +16,8 @@
   POST /d2 (dikirim penjaga tiap komputer ke /d1, TgWebKirim) dan memperbaruinya otomatis tiap WEB_JEDA milidetik (ditunda selama kotak diketik).
   Tombol OK / Reset / Tutup sama dengan Mini App, tetapi baris perintahnya dikirim ke relay POST /d3 (PIN) untuk komputer pemilik akun; penjaga
   komputer itu mengambilnya pada kiriman /d1 berikutnya (paling lama ~10 detik) dan menjalankannya seperti kiriman Mini App. Akun di komputer
-  yang EA-nya belum mendukung perintah web (v < 2) hanya bisa dilihat.
+  yang EA-nya belum mendukung perintah web (v < 2) hanya bisa dilihat. Akun bersama (relay DASH_BERSAMA / server akun.bersama: daftar "bersama" di
+  jawaban /d2, /d4, /api/d2) tampil di semua dashboard yang tidak memuat komputer pemiliknya, hanya lihat (kotak dan tombol terkunci).
 -->
 <style>
 :root {
@@ -155,8 +156,9 @@ const NAMA = { MM: "MM", lot: "lot", maxLevel: "maxLevel", marginLev: "marginLev
 
 let D = null;
 // Dashboard web (browser biasa, data dan perintah lewat relay). Akun di komputer yang EA-nya belum bisa menerima perintah web = hanya lihat.
+// Akun bersama (relay DASH_BERSAMA / server akun.bersama, a.lihat) = hanya lihat di semua dashboard, juga Mini App Telegram.
 let WEB = false;
-const lihatAkun = a => WEB && !(a && a.v >= 2);
+const lihatAkun = a => !!(a && a.lihat) || (WEB && !(a && a.v >= 2));
 let pilihAkun = 0;
 const pilihChart = {}, pilihHawk = {};
 const ubah = {};    // "login|simbol|Hawk|baris|kolom" -> teks yang diketik (belum dikirim)
@@ -289,6 +291,20 @@ function urai(teks) {
   return d;
 }
 
+// Akun bersama dari relay / server ([{k, nama, ts, teks}] atau d = zlib base64url): akun hanya-lihat dengan nama VPS komputer pemiliknya.
+async function uraiBersama(daftar, kini) {
+  const hasil = [];
+  for (const x of daftar || []) {
+    let t = x.teks;
+    if (typeof t !== "string") { try { t = new TextDecoder("utf-8").decode(await bukaZlib(b64url(x.d))); } catch (e) { continue; } }
+    for (const a of urai(t).akun) {
+      a.vps = x.nama || "VPS " + String(x.k).slice(0, 4); a.komp = x.k; a.v = 1; a.lihat = true; a.basi = kini - x.ts > WEB_BASI;
+      hasil.push(a);
+    }
+  }
+  return hasil;
+}
+
 // ---------- format ----------
 const uang = x => (isFinite(x) ? x : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tanda = x => (x > 0 ? "+" : "") + uang(x);
@@ -391,7 +407,7 @@ function perintahGlobal(g = glob) {
   const baris = [], ringkas = [], ab = "" + g.a + g.b, ai = akunIni(), ci = chartIni(ai), tipe = String(g.n).split("").map(Number);
   if (!g.n || !ci) return { baris, ringkas };
   const dasar = s => String(s).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 6), kena = [], lewat = [];
-  for (const a of g.semua ? D.akun : [ai]) {
+  for (const a of g.semua ? D.akun.filter(x => !lihatAkun(x)) : [ai]) {
     const c = a === ai ? ci : a.chart.length === 1 ? a.chart[0] : a.chart.find(x => x.sym === ci.sym) || a.chart.find(x => dasar(x.sym) === dasar(ci.sym));
     if (!c || !simbolSah(c.sym)) { lewat.push(a.login); continue; }
     baris.push("@" + a.login + " " + c.sym + " " + ab + "0 buat " + g.n + "." + g.e);
@@ -416,7 +432,7 @@ function pilihGlobal(mati) {
     + sel("b", "Teknik b", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v])
     + sel("e", "TF", [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => v <= eMaksGlobal())
     + '<label class="glob"><span>Untuk</span><select data-cakupan="1"' + mati + (glob.semua ? ' class="ubah"' : "") + '><option value="0"' + (glob.semua ? "" : " selected") + ">Akun ini ("
-    + esc(akunIni().login) + ')</option><option value="1"' + (glob.semua ? " selected" : "") + ">Semua akun (" + D.akun.length + ")</option></select></label></div>";
+    + esc(akunIni().login) + ')</option><option value="1"' + (glob.semua ? " selected" : "") + ">Semua akun (" + D.akun.filter(x => !lihatAkun(x)).length + ")</option></select></label></div>";
 }
 
 // Popup Telegram hanya di dalam aplikasi Telegram (di browser biasa platform = "unknown" dan popup tidak pernah dijawab).
@@ -492,6 +508,7 @@ function ringkasVersi() {
 function kartuAkun(x, i, on) {
   return '<div class="card akun' + (on ? " on" : "") + '"' + (i >= 0 ? ' data-akun="' + i + '"' : "") + "><h2>" + esc(x.login) + (x.nama ? " · " + esc(x.nama) : "")
      + '<span class="badge">' + (x.demo ? "DEMO" : "REAL") + "</span>" + (x.vps ? '<span class="badge">' + esc(x.vps) + "</span>" : "")
+     + (x.lihat ? '<span class="badge">hanya lihat</span>' : "")
      + (i >= 0 && adaUbahAkun(x) ? '<span class="dot"></span>' : "") + "</h2>"
      + '<div class="muted">' + esc(x.broker) + ' · EA <span class="' + (x.versi && x.versi.length === 1 ? "" : "neg") + '">' + esc(versiAkun(x)) + '</span></div><div class="grid">'
      + "<div>Balance <b>" + uang(x.bal) + " " + esc(x.cur) + "</b></div><div>Equity <b>" + uang(x.eq) + "</b></div>"
@@ -589,7 +606,8 @@ function tampil() {
   // Simbol yang tidak bisa ditulis di perintah channel (harus diawali huruf, ASCII tanpa spasi dan "|"): chart ini hanya bisa dilihat.
   const lihat = lihatAkun(a), kunci = lihat || !simbolSah(c.sym), mati = kunci ? " disabled" : "";
   if (kunci && !lihat) h += '<div class="card err">Simbol ' + esc(c.sym) + " tidak bisa dipakai di perintah channel; chart ini hanya bisa dilihat.</div>";
-  if (lihat) h += '<div class="card muted">EA di ' + esc(a.vps || "VPS ini") + " belum versi baru: akun ini hanya bisa dilihat dari web (perintah lewat Telegram).</div>";
+  if (lihat) h += '<div class="card muted">' + (a.lihat ? "Akun bersama dari " + esc(a.vps || "VPS lain") + ": hanya bisa dilihat di dashboard ini."
+                 : "EA di " + esc(a.vps || "VPS ini") + " belum versi baru: akun ini hanya bisa dilihat dari web (perintah lewat Telegram).") + "</div>";
   const tpKini = '<div class="muted">' + (lebar ? esc(a.login) + " · " : "") + esc(c.sym) + " · TP LS Kendali sekarang: <b>" + esc(c.tp === "0" ? "kosong" : c.tp) + "</b></div>";
   if (lihat) h += '<div class="card">' + tpKini + "</div>";
   else h += '<div class="card">' + tpKini
@@ -767,6 +785,7 @@ async function ambilTg() {
       return;
     }
     const baru = r.ok && typeof j.teks === "string" ? urai(j.teks) : null;
+    if (baru) for (const a of await uraiBersama(j.bersama, j.kini)) if (!baru.akun.some(x => x.login === a.login)) baru.akun.push(a);
     if (baru && baru.akun.length) {
       const lama = D && D.akun.length ? akunIni().login : null;
       D = baru;
@@ -1103,6 +1122,7 @@ async function ambilWeb() {
       if (!akun[a.login] || akun[a.login].ts < a.ts) akun[a.login] = a;
     }
   }
+  for (const a of await uraiBersama(j.bersama, j.kini)) if (!akun[a.login]) akun[a.login] = a;
   const lama = D && D.akun.length ? akunIni().login : null;
   D = { vps: "", ts, peran: 1, akun: Object.values(akun).sort((p, q) => p.vps.localeCompare(q.vps) || +p.login - +q.login) };
   webInfo = { kini: j.kini, komp: komp.sort((p, q) => p.nama.localeCompare(q.nama)), cmd: j.cmd || [], umur: j.umur || 600, grup: j.grup || "", putus: false };
