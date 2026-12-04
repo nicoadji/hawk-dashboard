@@ -397,7 +397,7 @@ function perintahGlobal(g = glob) {
     baris.push("@" + a.login + " " + c.sym + " " + ab + "0 buat " + g.n + "." + g.e);
     kena.push(a.login + " " + c.sym);
   }
-  const apa = "buat " + DIVERSITY.find(x => x[0] === g.n)[1].slice(2) + " (Hawk " + tipe.map(t => ab + t).join(" ") + ") TF " + NAMA_TF[g.e] + "; yang sudah ada dilewati";
+  const apa = "buat " + DIVERSITY.find(x => x[0] === g.n)[1].slice(2) + " (Hawk " + tipe.map(t => ab + t + (g.e > 1 ? "" + g.e : "")).join(" ") + ") TF " + NAMA_TF[g.e] + "; yang sudah ada dilewati";
   if (kena.length) ringkas.push(g.semua ? "SEMUA " + kena.length + " akun: " + apa : "Akun " + kena[0] + " SAJA: " + apa);
   if (lewat.length) ringkas.push("Dilewati (chart " + ci.sym + " tidak ada): " + lewat.join(", "));
   return { baris, ringkas };
@@ -468,11 +468,11 @@ const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07, 9 = LS Param 09. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
   + "<li>Baris 0: abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · newMagic . cekSW (cekSW = cekSideways: 0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 9 mulai 0.3, lainnya 0.1; newMagic 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
-  + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak newMagic terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1.</li>"
+  + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak newMagic terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1. Sejak V-41226 TF harga e bagian dari nomor Hawk (329 = TF M1, 3293 = Hawk 329 TF M30, keduanya bisa jalan bersamaan): ganti e = pindah ke Hawk lain, hanya bisa saat Hawk ini tanpa posisi/pending.</li>"
   + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
-  + "<li>Diversity / Zona a / Teknik b / TF / Untuk (kartu TP): buat Hawk di akun yang sedang dipilih (Untuk = Akun ini) atau di semua akun dashboard (Untuk = Semua akun); dikirim dengan OK paling kanan dan dikonfirmasi dulu (Akun ... SAJA / SEMUA n akun). Ganti akun = Diversity kembali -. Diversity = tipe Hawk: F1-3 = Farmer1-3, H1-3 = Hunter1-3, S1-3 = Soldier1-3, F1H1S1 / F2H2S2 / F3H3S3 = nomor 1 / 2 / 3 dari tiap kelompok, Hawk1-9 = semua (mis. a 3, b 8, F1H1S1 = Hawk 381 384 387). TF = TF harga (E, X, x mengikuti tipe); Hawk yang sudah ada dilewati. - = mati. Angka di depan pilihan Diversity = kode D. Diversity tidak bisa lewat TP LS Kendali MT5 (sejak V-21226c).</li>"
-  + "<li>Kotak TP baru: abh 3 digit = Hawk TF harga M1 (mis. 329); abhe 4 digit = Hawk dengan TF harga e 1-7 (mis. 3293 = Hawk 329 TF M30, LS 32985353); abhec 5 digit = BUY (c 3) / SELL (c 4) market Hawk abh (mis. 32933 / 32934; Hawk baru dibuat dengan TF e). Dua digit sesudah koma = Loop.</li>"
+  + "<li>Diversity / Zona a / Teknik b / TF / Untuk (kartu TP): buat Hawk di akun yang sedang dipilih (Untuk = Akun ini) atau di semua akun dashboard (Untuk = Semua akun); dikirim dengan OK paling kanan dan dikonfirmasi dulu (Akun ... SAJA / SEMUA n akun). Ganti akun = Diversity kembali -. Diversity = tipe Hawk: F1-3 = Farmer1-3, H1-3 = Hunter1-3, S1-3 = Soldier1-3, F1H1S1 / F2H2S2 / F3H3S3 = nomor 1 / 2 / 3 dari tiap kelompok, Hawk1-9 = semua (mis. a 3, b 8, F1H1S1 = Hawk 381 384 387). TF = TF harga (E, X, x mengikuti tipe); TF selain M1 = Hawk abhe (mis. TF M30 = Hawk 3813 3843 3873) di samping Hawk TF M1; Hawk yang sudah ada dilewati. - = mati. Angka di depan pilihan Diversity = kode D. Diversity tidak bisa lewat TP LS Kendali MT5 (sejak V-21226c).</li>"
+  + "<li>Kotak TP baru: abh 3 digit = Hawk TF harga M1 (mis. 329); abhe 4 digit = Hawk abhe dengan TF harga e 2-7 (mis. 3293 = Hawk 329 TF M30, LS 32985353), berdiri sendiri di samping Hawk 329; abhec 5 digit = BUY (c 3) / SELL (c 4) market Hawk abh / abhe (mis. 32933 / 32934 = Hawk 3293; Hawk baru dibuat dengan TF e). Dua digit sesudah koma = Loop.</li>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Hawk = kotak Hawk itu saja. Reset = Hawk ini kembali ke nilai awal tipe Hawk (seperti TP 5). Tutup = tutup semua posisi + pending Hawk ini (Hawk tetap jalan).</li>"
   + "<li>Versi EA tampil di kartu akun (merah = EA lama yang belum mengirim versi, atau chart akun itu beda versi); bila versi antar akun berbeda, judul dashboard menandainya merah: ada EA yang belum ter-update.</li>"
   + "<li>Layar lebar (iPad miring, laptop): semua akun dan semua Hawk tampil berjejer; klik kartu akun untuk melihat Hawk-nya.</li>"
@@ -514,7 +514,9 @@ const ZONA_A = [1, 2, 3, 4, 5, 9];
 const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "", "", "", "ALG"];
 const NAMA_B = ["XAO", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "Alg"];
 const NAMA_TF = ["", "M1", "M5", "M30", "H4", "D1", "W1", "MN1"];
-const bisaAbe = w => /^\d{3}$/.test(w.no) && /^\d{8}$/.test(w.harga.split(".")[0]);
+// Hawk 3 digit abh dan (sejak V-41226) abhe 4 digit; nomor Hawk tujuan = abh, ditambah e bila TF harga e bukan M1 (mis. 329 e M30 = 3293).
+const bisaAbe = w => /^\d{3,4}$/.test(w.no) && /^\d{8}$/.test(w.harga.split(".")[0]);
+const noAbe = (a, b, tipe, e) => "" + a + b + tipe + (e > 1 ? e : "");
 function kodeAbe(w, a, b, e, c) {
   const tipe = +w.no.charAt(2), E = e + (tipe >= 1 ? (tipe - 1) % 3 : 0) + (b === 5 || b === 6 ? 1 : 0);
   return E > 7 ? null : "" + a + b + tipe + c + E + e + E + e;
@@ -528,13 +530,13 @@ function abeKini(a, c, w) {
 }
 function pilihAbe(a, c, w, hi) {
   const k = abeKini(a, c, w), d = k.d, h0 = w.harga.split(".")[0], tipe = w.no.charAt(2);
-  const ada = new Set(c.hawk.filter(x => x !== w).map(x => x.no));
+  const ada = new Set(c.hawk.filter(x => x !== w).map(x => x.no)), adaOrder = w.npos + w.npnd > 0;
   const sel = (jenis, nilai, daftar, nama, sah, beda) => "<span>" + jenis + '</span><select data-abe="' + hi + '" data-jenis="' + jenis + '"' + (beda ? ' class="ubah"' : "") + ">"
     + daftar.map(v => '<option value="' + v + '"' + (v === nilai ? " selected" : v !== nilai && !sah(v) ? " disabled" : "") + ">" + nama(v) + "</option>").join("") + "</select>";
   return '<div class="abe">'
-    + sel("a", d[0], ZONA_A, v => v + " " + NAMA_A[v], v => !ada.has("" + v + d[1] + tipe) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
-    + sel("b", d[1], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v], v => !ada.has("" + d[0] + v + tipe) && kodeAbe(w, d[0], v, d[5], d[3]), d[1] !== +h0[1])
-    + sel("e", d[5], [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => kodeAbe(w, d[0], d[1], v, d[3]), d[5] !== +h0[5]) + "</div>";
+    + sel("a", d[0], ZONA_A, v => v + " " + NAMA_A[v], v => !ada.has(noAbe(v, d[1], tipe, d[5])) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
+    + sel("b", d[1], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v], v => !ada.has(noAbe(d[0], v, tipe, d[5])) && kodeAbe(w, d[0], v, d[5], d[3]), d[1] !== +h0[1])
+    + sel("e", d[5], [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => !adaOrder && !ada.has(noAbe(d[0], d[1], tipe, v)) && kodeAbe(w, d[0], d[1], v, d[3]), d[5] !== +h0[5]) + "</div>";
 }
 
 // Kartu satu Hawk (indeks hi di chart c). Layar sempit: dengan navigasi ◀ ▶, tombol OK, dan bantuan; layar lebar: tanpa itu (OK di kartu TP).
@@ -666,14 +668,16 @@ function pasang() {
     b.onclick = () => {
       Object.keys(ubah).filter(k => k.startsWith(awalan(a, c, w))).forEach(k => delete ubah[k]);
       // EA yang mengirim versi (V-11226+) memberi Hawk baru zona Alligator (a = 9 sejak V-11226a) cekSideways .3 saat reset; EA lama dan ab lain .1.
-      const sw = /^9\d\d$/.test(String(w.no)) && c.versi ? ".3 (Alligator)" : ".1";
+      const sw = /^9\d\d\d?$/.test(String(w.no)) && c.versi ? ".3 (Alligator)" : ".1";
       kirim(["@" + a.login + " " + c.sym + " " + w.no + " reset 1"],
             [a.login + " " + c.sym + " Hawk " + w.no + ": RESET ke nilai awal (parameter, TF, Loop 99, follow mati, cekSideways " + sw + ")"], "Reset Hawk " + w.no + " ke nilai awal?");
     };
   });
   document.querySelectorAll("[data-tutup]").forEach(b => {
     const w = c.hawk[+b.dataset.tutup];
-    b.onclick = () => kirim(["@" + a.login + " " + c.sym + " tutup " + w.no],
+    // Hawk abhe (4 digit) ditutup lewat kunci serinya (abhec 5 digit; tipe 7-9 = c8, lainnya c5 + c7), karena 4 digit seperti 2355 juga kunci seri abhc.
+    const butir = /^\d{4}$/.test(String(w.no)) ? (+String(w.no).charAt(2) >= 7 ? [w.no + "8"] : [w.no + "5", w.no + "7"]).join(" ") : w.no;
+    b.onclick = () => kirim(["@" + a.login + " " + c.sym + " tutup " + butir],
       [a.login + " " + c.sym + " Hawk " + w.no + ": TUTUP " + w.npos + " posisi + " + w.npnd + " pending"], "Tutup semua posisi Hawk " + w.no + "?");
   });
 }
