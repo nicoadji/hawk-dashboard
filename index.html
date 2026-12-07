@@ -62,6 +62,11 @@ button.kecil { padding: 4px 10px; font-size: 12px; font-weight: 500; flex: 0 0 a
 .globrow { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; }
 .glob { display: flex; gap: 4px; align-items: center; }
 .glob span { color: var(--hint); font-size: 12px; }
+.jatah-grid { display:grid; grid-template-columns:repeat(9,minmax(38px,1fr)); gap:6px; width:100%; }
+.jatah-grid label { text-align:center; min-width:0; font-size:12px; color:var(--hint); }
+.jatah-grid input { text-align:center; padding:7px 2px; }
+.jatah-note { width:100%; font-size:12px; color:var(--hint); }
+@media(max-width:560px) { .jatah-grid { grid-template-columns:repeat(3,minmax(60px,1fr)); } }
 .row-tp input { width: 130px; flex: 0 0 130px; }
 .hawkhead { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
 .abe { display: flex; gap: 4px; align-items: center; flex: 0 0 auto; }
@@ -97,18 +102,22 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 /* Tampilan balon (dashboard web): satu balon per akun, luas balon sebanding balance, warna = floating. */
 #langit { position: relative; overflow: hidden; height: 70vh; min-height: 320px; margin-top: 8px; border-radius: 14px;
           background: radial-gradient(ellipse at 50% 120%, #1d3557 0%, #141a26 55%, #0e1118 100%); touch-action: manipulation; }
+.kotakvps { position:absolute; border:1px solid #6b809b; border-radius:12px; overflow:hidden; pointer-events:none; }
+.kotakvps .nama-vps { position:absolute; top:0; left:12px; max-width:calc(100% - 24px); padding:2px 8px; background:#141a26; color:#e9f2ff; font-size:12px; z-index:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.airvps { position:absolute; top:50%; left:0; right:0; bottom:0; border-top:2px solid #80d6ee; background:linear-gradient(#1f719a44,#09263f99); }
+.airvps span { position:absolute; top:-20px; right:8px; color:#a9e8ff; font-size:11px; }
 .balon { position: absolute; left: 0; top: 0; border-radius: 50% 50% 47% 47% / 54% 54% 46% 46%; display: flex; flex-direction: column;
          align-items: center; justify-content: center; text-align: center; color: #fff; cursor: pointer; user-select: none; will-change: transform;
          text-shadow: 0 1px 2px rgba(0,0,0,.45); filter: drop-shadow(0 6px 7px rgba(0,0,0,.4)); line-height: 1.15; }
-/* Kulit = badan balon berwarna; bentuknya per VPS (BENTUK_VPS: border-radius / clip-path / rotasi), tulisan di atasnya. */
-.balon .kulit { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; }
+/* Badan balon 3D dan tulisan di atasnya. */
+.balon .kulit { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; border-radius:50% 50% 47% 47% / 54% 54% 46% 46%; }
 .balon .kulit::before { content: ""; position: absolute; left: 24%; top: 16%; width: 20%; height: 14%; border-radius: 50%; background: rgba(255,255,255,.35); transform: rotate(-30deg); }
 .balon .vp, .balon .nm, .balon .bl, .balon .fl { position: relative; z-index: 1; }
-/* Simpul dan tali di ujung bawah bentuk (--tx/--ty per bentuk VPS, TALI_VPS; bawaan tengah bawah). */
+/* Simpul dan tali di ujung bawah balon. */
 .balon::after { content: ""; position: absolute; left: var(--tx, 50%); top: calc(var(--ty, 100%) - 1px); width: 0; height: 0; margin-left: -5px; border: 5px solid transparent;
                 border-bottom: 0; border-top: 8px solid var(--warna); }
-.balon .tali { position: absolute; left: var(--tx, 50%); top: var(--ty, 100%); width: 1px; height: 40%; margin-top: 6px; background: rgba(255,255,255,.28); pointer-events: none; }
-.balon .vp { font-size: .62em; opacity: .9; max-width: 72%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.balon .tali { position: absolute; left:50%; top:100%; width:1px; height:25%; margin-top:6px; background:rgba(255,255,255,.4); pointer-events:none; }
+.balon .vp { display:none; }
 /* Tanda live: berkedip sekali tiap data baru (kepala halaman ditulis ulang tiap pembaruan). */
 .live { color: var(--green); font-weight: 700; animation: kedip 1.2s ease-out 1; }
 @keyframes kedip { 0% { opacity: .15; } 35% { opacity: 1; } 100% { opacity: .85; } }
@@ -130,7 +139,7 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
-// Parameter per Hawk: urutan 24 bidang W sesudah TP LS konfigurasi (DashBarisHawk di hawkKendali.mqh).
+// Parameter per Hawk: 24 bidang lama + jatah% dan modal siklus, sesudah TP LS konfigurasi.
 const P = { MM: 0, lot: 1, maxLevel: 2, marginLev: 3, xLot: 4, useTR: 5, exitUSD: 6, addP: 7, exitPct: 8, useSL: 9, lossUSD: 10, addM: 11,
             lossPct: 12, pips: 13, emaA: 14, emaB: 15, bidP: 16, bidM: 17, tutupDini: 18, eqP: 19, eqM: 20,
             risk: 21, remDD: 22, remHari: 23 };
@@ -163,10 +172,23 @@ let pilihAkun = 0;
 const pilihChart = {}, pilihHawk = {};
 const ubah = {};    // "login|simbol|Hawk|baris|kolom" -> teks yang diketik (belum dikirim)
 const tpBaru = {};  // "login|simbol" -> TP LS Kendali yang diketik
-// Pengaturan global (kartu TP): Diversity n = daftar tipe Hawk (digit, 0 = mati) yang dibuat HANYA di akun + chart terpilih dengan ab dan TF harga e.
-const glob = { n: 0, a: 3, b: 8, e: 1, semua: false };
-const DIVERSITY = [[0, "-"], [123456789, "9 Hawk1-9"], [123, "1 F1-3"], [456, "2 H1-3"], [789, "3 S1-3"], [147, "4 F1H1S1"], [258, "5 F2H2S2"], [369, "6 F3H3S3"]];
-const tipeGlob = () => String(glob.n).split("").map(Number);
+// Diversity: sembilan jatah modal / max loss untuk ab dan TF harga e terpilih.
+const glob = { p: Array(9).fill("10"), a: 3, b: 8, e: 1, semua: false, dirty:false };
+const DIVERSITY = ["F1", "F2", "F3", "H1", "H2", "H3", "S1", "S2", "S3"];
+const nilaiJatah = s => /^\d{1,3}(?:[.,]\d{1,2})?$/.test(String(s).trim()) && Number(String(s).replace(",", ".")) <= 100 ? Number(String(s).replace(",", ".")) : null;
+const tipeGlob = () => glob.p.map((p, i) => nilaiJatah(p) > 0 ? i + 1 : 0).filter(Boolean);
+// Versi EA "V-DMMYY[huruf]" (mis. V-71226a) sejak 7 Des 2026 mendukung jatah.
+const versiJatah = v => { const m = /^V-(\d{1,2})(\d{2})(\d{2})[a-z]?$/.exec(String(v || "")); return !!m && (+m[3] * 10000 + +m[2] * 100 + +m[1]) >= 261207; };
+const dukungJatah = c => !!c && (versiJatah(c.versi) || c.hawk.some(w => w.np >= 26));
+function muatJatah() {
+  const a = akunIni(), c = chartIni(a);
+  glob.p = DIVERSITY.map((_, i) => {
+    const no = "" + glob.a + glob.b + (i + 1) + (glob.e > 1 ? glob.e : "");
+    const w = c && c.hawk.find(h => h.no === no);
+    return w && w.np >= 26 && +w.p[24] >= 0 ? w.p[24] : "10";
+  });
+  glob.dirty = false;
+}
 
 // ---------- data ----------
 function b64url(s) {
@@ -282,7 +304,7 @@ function urai(teks) {
       if (!c) { c = { sym: f[2], digit: 5, tp: "0", versi: "", hawk: [] }; akun[f[1]].chart.push(c); }
       if (c.hawk.some(x => x.no === f[3])) continue;
       // 24 parameter sejak V-301126 (riskPct, remDD, remHarian); 21 sejak tutupDini dan LS 07 (eq+/eq-); EA lama 18. Yang tidak dikirim dianggap 0.
-      const np = f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18, p = f.slice(9, 9 + np);
+      const np = f.length >= 40 ? 26 : f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18, p = f.slice(9, 9 + np);
       while (p.length < 24) p.push("0");
       c.hawk.push({ no: f[3], tipe: f[4], ab: f[5], harga: f[6], sl: f[7], tp: f[8], p, np,
                     npos: +f[9 + np], lot: +f[10 + np], profit: +f[11 + np], lvl: +f[12 + np], npnd: +f[13 + np] });
@@ -404,19 +426,27 @@ function semuaSalah() {
 // Pengaturan global ("@akun SIMBOL ab0 buat n.e", BuatHawkGlobal di EA): akun terpilih saja, atau semua akun bila cakupan "Semua akun" dipilih
 // (akun dengan beberapa chart: simbol dasar sama dengan chart terpilih, mis. XAUUSD = XAUUSDm; tidak ada = dilewati).
 function perintahGlobal(g = glob) {
-  const baris = [], ringkas = [], ab = "" + g.a + g.b, ai = akunIni(), ci = chartIni(ai), tipe = String(g.n).split("").map(Number);
-  if (!g.n || !ci) return { baris, ringkas };
+  const baris = [], ringkas = [], salah = [], ab = "" + g.a + g.b, ai = akunIni(), ci = chartIni(ai);
+  const nilai = g.p.map((p, i) => { const n = nilaiJatah(p); if (n === null) salah.push(DIVERSITY[i]); return n; });
+  if (salah.length || !ci) return { baris, ringkas, salah };
   const dasar = s => String(s).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 6), kena = [], lewat = [];
   for (const a of g.semua ? D.akun.filter(x => !lihatAkun(x)) : [ai]) {
     const c = a === ai ? ci : a.chart.length === 1 ? a.chart[0] : a.chart.find(x => x.sym === ci.sym) || a.chart.find(x => dasar(x.sym) === dasar(ci.sym));
-    if (!c || !simbolSah(c.sym)) { lewat.push(a.login); continue; }
-    baris.push("@" + a.login + " " + c.sym + " " + ab + "0 buat " + g.n + "." + g.e);
+    if (!c || !simbolSah(c.sym) || !dukungJatah(c)) { lewat.push(a.login); continue; }
+    const pasangan = [];
+    nilai.forEach((p, i) => {
+      const no = ab + (i + 1) + (g.e > 1 ? "" + g.e : "");
+      if (p > 0 || c.hawk.some(w => w.no === no)) pasangan.push(DIVERSITY[i] + " " + p);
+    });
+    if(pasangan.length) baris.push("@" + a.login + " " + c.sym + " " + ab + "0" + (g.e > 1 ? "" + g.e : "") + " " + pasangan.join(" "));
     kena.push(a.login + " " + c.sym);
   }
-  const apa = "buat " + DIVERSITY.find(x => x[0] === g.n)[1].slice(2) + " (Hawk " + tipe.map(t => ab + t + (g.e > 1 ? "" + g.e : "")).join(" ") + ") TF " + NAMA_TF[g.e] + "; yang sudah ada dilewati";
+  const total = nilai.reduce((s, x) => s + x, 0);
+  const apa = "jatah " + DIVERSITY.map((n, i) => n + "=" + nilai[i] + "%").join(" ") + " (total " + total + "%)" + " ab " + ab + " TF " + NAMA_TF[g.e]
+    + "; berlaku siklus berikutnya; 0% menghentikan pembukaan" + (total > 100 ? "; PERINGATAN total melebihi balance" : "");
   if (kena.length) ringkas.push(g.semua ? "SEMUA " + kena.length + " akun: " + apa : "Akun " + kena[0] + " SAJA: " + apa);
-  if (lewat.length) ringkas.push("Dilewati (chart " + ci.sym + " tidak ada): " + lewat.join(", "));
-  return { baris, ringkas };
+  if (lewat.length) ringkas.push("Dilewati (chart tidak ada atau EA belum mendukung jatah): " + lewat.join(", "));
+  return { baris, ringkas, salah };
 }
 // Simbol yang bisa ditulis di perintah channel (harus diawali huruf, ASCII tanpa spasi dan "|").
 const simbolSah = s => /^[A-Za-z][\x21-\x7b\x7d\x7e]{0,39}$/.test(s);
@@ -424,10 +454,13 @@ const simbolSah = s => /^[A-Za-z][\x21-\x7b\x7d\x7e]{0,39}$/.test(s);
 const eMaksGlobal = () => 7 - Math.max(0, ...tipeGlob().map(t => t ? (t - 1) % 3 : 0)) - (glob.b === 5 || glob.b === 6 ? 1 : 0);
 function pilihGlobal(mati) {
   const sel = (k, judul, daftar, nama, sah) => '<label class="glob"><span>' + judul + '</span><select data-glob="' + k + '"' + mati
-    + (k === "n" && glob.n > 0 ? ' class="ubah"' : "") + ">" + daftar.map(v => '<option value="' + v + '"' + (v === glob[k] ? " selected" : sah && !sah(v) ? " disabled" : "") + ">"
+    + ">" + daftar.map(v => '<option value="' + v + '"' + (v === glob[k] ? " selected" : sah && !sah(v) ? " disabled" : "") + ">"
     + nama(v) + "</option>").join("") + "</select></label>";
   return '<div class="globrow">'
-    + sel("n", "Diversity", DIVERSITY.map(x => x[0]), v => DIVERSITY.find(x => x[0] === v)[1])
+    + '<div class="jatah-grid">' + DIVERSITY.map((n, i) => '<label><input data-jatah="' + i + '" class="' + (nilaiJatah(glob.p[i]) === null ? "salah" : glob.dirty ? "ubah" : "") + '" inputmode="decimal" aria-label="Jatah ' + n + ' persen" value="' + esc(glob.p[i])
+      + '"' + (mati || (dukungJatah(chartIni(akunIni())) ? "" : " disabled")) + '><div>' + n + ' (%)</div></label>').join("") + "</div>"
+    + '<div class="jatah-note">Diversity: jatah modal / max loss per Hawk, 0–100%. Total boleh &gt;100% (risiko gabungan lebih besar). 0% = tidak membuka baru. '
+    + (dukungJatah(chartIni(akunIni())) ? "Siklus berjalan tetap memakai jatah lama." : "EA akun ini belum mendukung jatah; perlu rilis EA baru.") + "</div>"
     + sel("a", "Zona a", ZONA_A, v => v + " " + NAMA_A[v])
     + sel("b", "Teknik b", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v])
     + sel("e", "TF", [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => v <= eMaksGlobal())
@@ -487,7 +520,7 @@ const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak newMagic terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1. Sejak V-41226 TF harga e bagian dari nomor Hawk (329 = TF M1, 3293 = Hawk 329 TF M30, keduanya bisa jalan bersamaan): ganti e = pindah ke Hawk itu, posisi open dibawa.</li>"
   + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
-  + "<li>Diversity / Zona a / Teknik b / TF / Untuk (kartu TP): buat Hawk di akun yang sedang dipilih (Untuk = Akun ini) atau di semua akun dashboard (Untuk = Semua akun); dikirim dengan OK paling kanan dan dikonfirmasi dulu (Akun ... SAJA / SEMUA n akun). Ganti akun = Diversity kembali -. Diversity = tipe Hawk: F1-3 = Farmer1-3, H1-3 = Hunter1-3, S1-3 = Soldier1-3, F1H1S1 / F2H2S2 / F3H3S3 = nomor 1 / 2 / 3 dari tiap kelompok, Hawk1-9 = semua (mis. a 3, b 8, F1H1S1 = Hawk 381 384 387). TF = TF harga (E, X, x mengikuti tipe); TF selain M1 = Hawk abhe (mis. TF M30 = Hawk 3813 3843 3873) di samping Hawk TF M1; Hawk yang sudah ada dilewati. - = mati. Angka di depan pilihan Diversity = kode D. Diversity tidak bisa lewat TP LS Kendali MT5 (sejak V-21226c).</li>"
+  + "<li>Diversity = 9 kotak F1-3 / H1-3 / S1-3, masing-masing 0–100% balance, awal 10%. Jatah menjadi modal siklus untuk lot, target %, level dan margin, sekaligus batas rugi gabungan posisi Hawk (bukan per order). Total boleh melebihi 100%, tetapi risiko gabungannya lebih besar. 0% menahan semua pembukaan baru tanpa menutup paksa posisi lama. Perubahan positif berlaku setelah siklus lama selesai. Zona a / Teknik b / TF memilih nomor Hawk (mis. S2, a3 b8 M1 = Hawk 388). OK paling kanan mengirim jatah ke akun ini atau Semua akun; akun dengan EA lama dilewati. Jatah dikunci saat siklus mulai. Batas rugi adalah pemicu penutupan, tidak menjamin hasil persis saat gap/koneksi terputus.</li>"
   + "<li>Kotak TP baru: abh 3 digit = Hawk TF harga M1 (mis. 329); abhe 4 digit = Hawk abhe dengan TF harga e 2-7 (mis. 3293 = Hawk 329 TF M30, LS 32985353), berdiri sendiri di samping Hawk 329; abhec 5 digit = BUY (c 3) / SELL (c 4) market Hawk abh / abhe (mis. 32933 / 32934 = Hawk 3293; Hawk baru dibuat dengan TF e). Dua digit sesudah koma = Loop.</li>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Hawk = kotak Hawk itu saja. Reset = Hawk ini kembali ke nilai awal tipe Hawk (seperti TP 5). Tutup = tutup semua posisi + pending Hawk ini (Hawk tetap jalan).</li>"
   + "<li>Versi EA tampil di kartu akun (merah = EA lama yang belum mengirim versi, atau chart akun itu beda versi); bila versi antar akun berbeda, judul dashboard menandainya merah: ada EA yang belum ter-update.</li>"
@@ -566,6 +599,9 @@ function kartuHawk(a, c, hi, lebar, salah, kunci, mati) {
   h += "</div>" + '<div class="muted sub">Hawk ' + esc(w.no) + " · " + esc(w.ab) + " · "
      + (w.npos ? w.npos + " posisi · " + angka(w.lot, 2) + " lot · L" + w.lvl + ' · <span class="' + (w.profit >= 0 ? "pos" : "neg") + '">' + tanda(w.profit) + "</span>" : "tanpa posisi")
      + (w.npnd ? " · " + w.npnd + " pending" : "") + (!lebar && c.hawk.length > 1 ? " · " + c.hawk.map(x => (adaUbahHawk(a, c, x) ? "*" : "") + x.no).join(" ") : "") + "</div>";
+  if(w.np >= 26 && +w.p[24] >= 0) h += '<div class="muted sub">Jatah berikut ' + angka(+w.p[24], 2) + '% · '
+    + (+w.p[25] > 0 ? 'Modal / max loss siklus ini ' + uang(+w.p[25]) + ' ' + esc(a.cur) : +w.p[25] < 0 ? 'Siklus lama masih memakai aturan sebelumnya' : 'Belum mulai siklus; modal dihitung saat mulai')
+    + (+w.p[24] === 0 ? ' · Pembukaan baru berhenti' : '') + ' · lot/level/margin dihitung EA dari jatah.</div>';
   BARIS.forEach((r, ri) => {
     h += '<div class="baris"><div class="no">' + r.no + "</div>" + r.sel.map(sel => '<div class="cap">' + (sel ? esc(sel.cap) : "") + "</div>").join("");
     r.sel.forEach((sel, ki) => {
@@ -587,6 +623,7 @@ function tampil() {
   modeLebar = layarLebar();
   app.classList.toggle("lebar", modeLebar);
   if (!D.akun.length) { app.innerHTML = '<div class="err">Tidak ada akun di data ini.</div>'; return; }
+  if(!glob.dirty) muatJatah();
   const a = akunIni(), c = chartIni(a), salah = semuaSalah(), lebar = modeLebar;
   let h = '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg())
         + "</div>" + (WEB ? '<button class="ghost kecil" id="kebalon">&#x1F388; Balon</button><button class="ghost kecil" id="keluar">Keluar</button>'
@@ -624,8 +661,8 @@ function tampil() {
 function pasang() {
   const a = akunIni(), c = chartIni(a);
   // Ganti akun / chart = Diversity kembali "-" supaya pengaturan global tidak terbawa ke akun lain tanpa sengaja.
-  document.querySelectorAll("[data-akun]").forEach(b => { b.onclick = () => { if (+b.dataset.akun !== pilihAkun) glob.n = 0; pilihAkun = +b.dataset.akun; tampil(); }; });
-  document.querySelectorAll("[data-chart]").forEach(b => { b.onclick = () => { if (+b.dataset.chart !== (pilihChart[a.login] || 0)) glob.n = 0; pilihChart[a.login] = +b.dataset.chart; tampil(); }; });
+  document.querySelectorAll("[data-akun]").forEach(b => { b.onclick = () => { pilihAkun = +b.dataset.akun; muatJatah(); tampil(); }; });
+  document.querySelectorAll("[data-chart]").forEach(b => { b.onclick = () => { pilihChart[a.login] = +b.dataset.chart; muatJatah(); tampil(); }; });
   const penuh = document.getElementById("penuh");
   if (penuh) penuh.onclick = () => { try { if (tg.isFullscreen) tg.exitFullscreen(); else tg.requestFullscreen(); } catch (e) { alertTg("Layar penuh tidak didukung di sini."); } };
   pasangKeluar();
@@ -643,8 +680,16 @@ function pasang() {
   document.querySelectorAll("select[data-glob]").forEach(s => {
     s.onchange = () => {
       glob[s.dataset.glob] = +s.value;
-      if (glob.n > 0 && glob.e > eMaksGlobal()) glob.e = eMaksGlobal();
+      if(!glob.dirty) muatJatah();
+      if (glob.e > eMaksGlobal()) { glob.e = eMaksGlobal(); if(!glob.dirty) muatJatah(); }
       tampil();
+    };
+  });
+  document.querySelectorAll("input[data-jatah]").forEach(i => {
+    i.oninput = () => {
+      glob.p[+i.dataset.jatah] = i.value.trim();
+      glob.dirty = true;
+      i.className = nilaiJatah(i.value) === null ? "salah" : "ubah";
     };
   });
   document.querySelectorAll("select[data-abe]").forEach(s => {
@@ -671,7 +716,7 @@ function pasang() {
   const ok = document.getElementById("ok");
   if (ok) ok.onclick = () => {
     const p = perintahGlobal();
-    kirim(p.baris, p.ringkas, glob.semua ? "Buat Hawk di SEMUA akun?" : "Buat Hawk di akun ini?", [], "Pilih Diversity dulu (OK ini hanya untuk Diversity).", () => { glob.n = 0; });
+    kirim(p.baris, p.ringkas, glob.semua ? "Atur jatah SEMUA akun?" : "Atur jatah akun ini?", p.salah, "Tidak ada Hawk yang perlu dibuat/diubah, atau EA belum mendukung jatah.", () => { glob.dirty=false; });
   };
   document.querySelectorAll("[data-okhawk]").forEach(b => {
     const w = c.hawk[+b.dataset.okhawk];
@@ -892,37 +937,6 @@ function warnaVPS() {
   return peta;
 }
 const hsl = ([h, s, l], dl = 0) => "hsl(" + h + "," + s + "%," + Math.max(10, Math.min(88, l + dl)) + "%)";
-// Bentuk balon per VPS (urutan VPS sama dengan warna; berulang bila lebih dari 12 VPS), supaya kelompok VPS juga beda bentuk. CSS gaya kulit:
-// border-radius / clip-path poligon (poliCss: n sudut, ri = jari-jari dalam bintang, s0 = sudut awal) / rotasi.
-const poliCss = (n, ri, s0) => "clip-path:polygon(" + Array.from({ length: ri ? 2 * n : n }, (_, i) => {
-  const a = (s0 + i * 360 / (ri ? 2 * n : n)) * Math.PI / 180, r = ri && i % 2 ? ri : 1;
-  return (50 + 50 * r * Math.cos(a)).toFixed(1) + "% " + (50 + 50 * r * Math.sin(a)).toFixed(1) + "%";
-}).join(",") + ")";
-const BENTUK_VPS = [
-  "border-radius:50% 50% 47% 47% / 54% 54% 46% 46%",                       // 1 bulat
-  poliCss(5, 0.55, 90),                                                    // 2 bintang (satu ujung lancip ke bawah)
-  "clip-path:polygon(0 0,100% 0,50% 100%)",                                // 3 segitiga terbalik
-  "border-radius:50%;left:15%;right:15%;transform:rotate(-30deg)",         // 4 elips miring kiri
-  "border-radius:50%;left:15%;right:15%;transform:rotate(30deg)",          // 5 elips miring kanan
-  poliCss(4, 0, -90),                                                      // 6 belah ketupat (ujung ke bawah)
-  "border-radius:999px;top:20%;bottom:20%;left:-8%;right:-8%",             // 7 kapsul
-  "clip-path:polygon(50% 0,100% 100%,0 100%)",                             // 8 segitiga
-  "border-radius:12%;left:5%;right:5%;top:8%;bottom:0",                     // 9 kotak
-  poliCss(5, 0, -90),                                                      // 10 segi lima
-  poliCss(6, 0, 0),                                                        // 11 segi enam
-  poliCss(8, 0, 22.5),                                                     // 12 segi delapan
-];
-// Titik ujung bawah tiap bentuk (x% y% kotak balon lebar 2r × tinggi 2,3r) untuk simpul dan tali: elips miring = ujung sumbu panjang yang di bawah
-// (pusat ± 0,575r ke samping, 0,996r ke bawah), kapsul / segi-n = tepi bawahnya.
-const TALI_VPS = [["50%", "100%"], ["50%", "100%"], ["50%", "100%"], ["78.8%", "93.3%"], ["21.2%", "93.3%"], ["50%", "100%"], ["50%", "80%"],
-                  ["50%", "100%"], ["50%", "100%"], ["50%", "90.5%"], ["50%", "93.3%"], ["50%", "96.2%"]];
-// Nomor bentuk tiap VPS (urutan nama, sama dengan warna; berulang bila lebih dari 12 VPS).
-function bentukVPS() {
-  const nama = [...new Set(D.akun.map(a => a.vps || ""))].sort((p, q) => p.localeCompare(q)), peta = {};
-  nama.forEach((n, i) => { peta[n] = i % BENTUK_VPS.length; });
-  return peta;
-}
-
 function gantiBalon(on) {
   modeBalon = on;
   try { localStorage.setItem(SIMPAN_BALON, on ? "1" : "0"); } catch (e) {}
@@ -935,9 +949,7 @@ function kepalaBalon(peta) {
   let bal = 0, fl = 0, sen = 0;
   for (const a of D.akun) { bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++; }
   // Keterangan warna + bentuk VPS; hanya bila ada lebih dari satu VPS.
-  const bentuk = bentukVPS(), vps = Object.keys(bentuk), ket = vps.length > 1 ? '<div class="ketvps">' + vps.map(n => '<span><b class="ik"><i style="' + BENTUK_VPS[bentuk[n]]
-            + ";background:" + hsl(peta[n]) + '"></i></b>'
-            + esc(n || "-") + "</span>").join("") + "</div>" : "";
+  const ket = '<div class="ketvps">Setiap kotak = satu VPS · garis air = floating 0% · tinggi/kedalaman = floating ÷ balance · besar balon = balance.</div>';
   return '<div class="kepala"><div class="muted">' + kepalaWeb() + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
        + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>" + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
        + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button><button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb();
@@ -953,7 +965,7 @@ function tampilBalon() {
     langit = document.getElementById("langit"); kepala = document.getElementById("kepalabalon");
     balon = {};
   }
-  const peta = warnaVPS(), bentuk = bentukVPS();
+  const peta = warnaVPS();
   kepala.innerHTML = kepalaBalon(peta);
   pasangKeluar();
   document.getElementById("kedetail").onclick = () => gantiBalon(false);
@@ -973,20 +985,17 @@ function tampilBalon() {
     }
     b.vps = a.vps || "";
     // Dua warna: atas = warna VPS (garis batas sedikit di atas tengah, tempat nama VPS), bawah = warna floating; kilau putih di kiri atas.
-    const fw = warnaBalon(a), vw = peta[a.vps || ""] || PALET_VPS[0], w = hsl(fw);
+    const vw = peta[a.vps || ""] || PALET_VPS[0], w = hsl(vw);
     b.el.style.setProperty("--warna", w);
-    const nb = bentuk[a.vps || ""] || 0;
-    b.el.style.setProperty("--tx", TALI_VPS[nb][0]); b.el.style.setProperty("--ty", TALI_VPS[nb][1]);
-    b.el.querySelector(".kulit").style.cssText = BENTUK_VPS[nb]
-      + ";background:radial-gradient(circle at 35% 28%, rgba(255,255,255,.30), rgba(255,255,255,0) 42%), linear-gradient(to bottom, "
-      + hsl(vw, 8) + " 0%, " + hsl(vw) + " 40%, " + hsl(vw, -6) + " 42%, " + hsl(fw, 10) + " 44%, " + w + " 72%, " + hsl(fw, -12) + " 100%)";
+    b.el.querySelector(".kulit").style.background = "radial-gradient(ellipse at 32% 25%, " + hsl(vw, 28) + " 0%, " + w + " 46%, " + hsl(vw, -25) + " 100%)";
     b.el.classList.toggle("basi", !!a.basi);
     b.el.title = a.login + " · " + a.nama + " · " + a.vps + " · equity " + uang(a.eq) + " " + a.cur + " · balance " + uang(a.bal) + " · floating " + tanda(a.fl);
     b.el.querySelector(".vp").textContent = a.vps || "";
     b.el.querySelector(".nm").textContent = (a.nama || a.login).split(" ")[0];
     // Angka yang bergerak tiap pembaruan: equity (besar balon tetap mengikuti balance) dan floating (selalu tampil, 0 = "0").
     b.el.querySelector(".bl").textContent = ringkasUang(a.eq) + (akunSen(a) ? "¢" : "");
-    b.el.querySelector(".fl").textContent = Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl);
+    b.pct = a.bal > 0 ? a.fl / a.bal * 100 : null;
+    b.el.querySelector(".fl").textContent = (Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl)) + " · " + (b.pct === null ? "n/a" : tanda(b.pct) + "%");
     b.bal = Math.max(0, balanceUSD(a));
   });
   for (const k of Object.keys(balon)) if (!ada.has(k)) { balon[k].el.remove(); delete balon[k]; }
@@ -994,26 +1003,16 @@ function tampilBalon() {
   if (!animBalon) { waktuBalon = performance.now(); animBalon = requestAnimationFrame(geserBalon); }
 }
 
-// Titik kumpul per VPS: langit dibagi kotak per VPS (urut nama, sama dengan legenda warna), luas kotak sebanding total balance VPS itu (baris
-// setinggi jumlah bobotnya, lebar kotak dalam baris sebanding bobotnya; minimal 1/3 rata-rata supaya VPS kecil tetap punya tempat). Balon ditarik
-// pelan ke tengah kotak VPS-nya sehingga akun satu VPS berkumpul. Satu VPS saja = tanpa titik (balon bebas memenuhi langit).
+// Kotak per VPS; tinggi balon di dalamnya mengikuti floating persen, bukan gerak acak.
 let titikBalon = null;
 function titikVPS(nama, bobot, W, H) {
-  const n = nama.length, kol = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * W / H)))), bar = Math.ceil(n / kol), t = {};
-  const rata = nama.reduce((s, v) => s + bobot[v], 0) / n || 1, w = v => Math.max(bobot[v], rata / 3);
-  const baris = []; for (let r = 0; r < bar; r++) baris.push(nama.slice(r * kol, r * kol + kol));
-  const totalBaris = baris.map(br => br.reduce((s, v) => s + w(v), 0)), semua = totalBaris.reduce((s, x) => s + x, 0);
-  let y0 = 0;
-  baris.forEach((br, r) => {
-    const tinggi = H * totalBaris[r] / semua;
-    let x0 = 0;
-    for (const v of br) { const lebar = W * w(v) / totalBaris[r]; t[v] = { x: x0 + lebar / 2, y: y0 + tinggi / 2 }; x0 += lebar; }
-    y0 += tinggi;
+  const n = nama.length, kol = Math.max(1, Math.min(n, Math.floor(W / 280))), bar = Math.ceil(n / kol), t = {};
+  nama.forEach((v, i) => {
+    const left = (i % kol) * W / kol + 4, top = Math.floor(i / kol) * H / bar + 4, width = W / kol - 8, height = H / bar - 8;
+    t[v] = { left, top, width, height, x:left + width / 2, y:top + height / 2 };
   });
   return t;
 }
-const TARIK_VPS = 1.5;   // 1/detik²: percepatan menuju titik VPS per piksel jarak
-
 // Jari-jari tujuan: luas semua balon ±40% langit (r sebanding akar balance), dengan batas kecil supaya tulisan tetap terbaca.
 function ukurBalon() {
   const langit = document.getElementById("langit");
@@ -1023,7 +1022,19 @@ function ukurBalon() {
   const W = langit.clientWidth, H = langit.clientHeight, daftar = Object.values(balon);
   const namaVps = [...new Set(daftar.map(b => b.vps || ""))].sort((p, q) => p.localeCompare(q)), bobot = {};
   for (const b of daftar) bobot[b.vps || ""] = (bobot[b.vps || ""] || 0) + b.bal;
-  titikBalon = namaVps.length > 1 ? titikVPS(namaVps, bobot, W, H) : null;
+  const kol = Math.max(1, Math.min(namaVps.length, Math.floor(W / 280))), bar = Math.ceil(namaVps.length / kol);
+  langit.style.height = Math.max(H, bar * 280) + "px";
+  const kotakLama = titikBalon;
+  titikBalon = titikVPS(namaVps, bobot, W, langit.clientHeight);
+  const skala = Math.max(10, Math.ceil(Math.max(0, ...daftar.map(b => Math.abs(b.pct || 0))) / 10) * 10);
+  langit.querySelectorAll(".kotakvps").forEach(el => el.remove());
+  for (const v of namaVps) {
+    const t = titikBalon[v], el = document.createElement("div");
+    el.className = "kotakvps"; el.dataset.vps = v;
+    el.style.cssText = "left:" + t.left + "px;top:" + t.top + "px;width:" + t.width + "px;height:" + t.height + "px";
+    el.innerHTML = '<span class="nama-vps">' + esc(v || "-") + '</span><div class="airvps"><span>0% · skala ±' + skala + '%</span></div>';
+    langit.prepend(el);
+  }
   // Balon baru muncul di dekat titik VPS-nya (atau acak bila tanpa titik), tidak terjebak di kelompok lain.
   for (const b of daftar) if (isNaN(b.x)) {
     const t = titikBalon && titikBalon[b.vps || ""];
@@ -1031,9 +1042,17 @@ function ukurBalon() {
     b.y = t ? t.y + (Math.random() - 0.5) * 60 : H * (0.15 + 0.7 * Math.random());
   }
   const total = daftar.reduce((s, b) => s + b.bal, 0) || 1;
-  const k = Math.sqrt(0.4 * W * H / (Math.PI * total)), rMin = Math.max(24, Math.min(W, H) * 0.045), rMaks = Math.min(W, H) * 0.32;
+  const k = Math.sqrt(0.4 * W * H / (Math.PI * total));
   for (const b of daftar) {
-    b.rT = Math.min(rMaks, Math.max(rMin, k * Math.sqrt(b.bal)));
+    const t = titikBalon[b.vps], kelompok = daftar.filter(x => x.vps === b.vps).sort((a, b) => String(a.login).localeCompare(String(b.login)));
+    const maks = Math.min(t.height * 0.14, t.width / (kelompok.length * 2.5));
+    b.rT = Math.min(maks, Math.max(Math.min(22, maks), k * Math.sqrt(b.bal)));
+    const jarak = Math.max(0, t.height / 2 - t.height * 0.14 * 1.8 - 18);
+    b.tx = t.left + t.width * (kelompok.indexOf(b) + 0.5) / kelompok.length;
+    b.ty = t.y - (b.pct || 0) / skala * jarak;
+    const lama = kotakLama && kotakLama[b.vps];
+    if(!lama || lama.left !== t.left || lama.top !== t.top || lama.width !== t.width || lama.height !== t.height) { b.x=b.tx; b.y=b.ty; }
+    if (!b.r) { b.x = b.tx; b.y = b.ty; b.r = b.rT; }
     const f = Math.max(9, Math.min(24, b.rT / 3.6));
     b.el.style.fontSize = f + "px";
     // Nama VPS selalu tampil: minimal 9px; di balon kecil boleh melewati tepi balon (bayangan teks menjaga keterbacaan).
@@ -1053,28 +1072,13 @@ function geserBalon(kini) {
   for (const b of daftar) {
     b.r += (b.rT - b.r) * Math.min(1, dt * 3);
     b.fase += dt;
-    const t = titikBalon && titikBalon[b.vps || ""];
-    if (t) { b.vx += (t.x - b.x) * TARIK_VPS * dt; b.vy += (t.y - b.y) * TARIK_VPS * dt; }
-    b.x += b.vx * dt; b.y += (b.vy + Math.sin(b.fase * 0.9) * 6) * dt;
-    if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); } else if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx); }
-    if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy); } else if (b.y > H - b.r * 1.25) { b.y = H - b.r * 1.25; b.vy = -Math.abs(b.vy); }
+    const t = titikBalon[b.vps];
+    b.x += (b.tx + Math.sin(b.fase) * Math.min(3, t.width / 100) - b.x) * Math.min(1, dt * 3);
+    b.y += (b.ty - b.y) * Math.min(1, dt * 3);
+    b.x = Math.min(t.left + t.width - b.r, Math.max(t.left + b.r, b.x));
+    b.y = Math.min(t.top + t.height - b.r * 1.8 - 8, Math.max(t.top + b.r * 1.15 + 20, b.y));
   }
-  // Tumbukan: balon yang bersentuhan didorong terpisah dan bertukar kecepatan searah garis pusat (massa ~ luas).
-  for (let i = 0; i < daftar.length; i++)
-    for (let j = i + 1; j < daftar.length; j++) {
-      const p = daftar[i], q = daftar[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01, min = p.r + q.r;
-      if (d >= min) continue;
-      const nx = dx / d, ny = dy / d, mp = p.r * p.r, mq = q.r * q.r, geser = (min - d) / (mp + mq);
-      p.x -= nx * geser * mq; p.y -= ny * geser * mq; q.x += nx * geser * mp; q.y += ny * geser * mp;
-      const v = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
-      if (v >= 0) continue;
-      const imp = 2 * v / (mp + mq);
-      p.vx += imp * mq * nx; p.vy += imp * mq * ny; q.vx -= imp * mp * nx; q.vy -= imp * mp * ny;
-    }
   for (const b of daftar) {
-    // Kecepatan dijaga di 10-45 px/detik supaya tetap melayang pelan seperti screensaver (bawah 10 supaya balon bisa menetap di kelompok VPS-nya).
-    const laju = Math.hypot(b.vx, b.vy), mau = Math.min(45, Math.max(titikBalon ? 10 : 15, laju));
-    if (laju > 0) { b.vx *= mau / laju; b.vy *= mau / laju; }
     b.el.style.width = 2 * b.r + "px"; b.el.style.height = 2.3 * b.r + "px";
     b.el.style.transform = "translate(" + (b.x - b.r) + "px," + (b.y - b.r * 1.15) + "px)";
   }
