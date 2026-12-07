@@ -987,7 +987,7 @@ function kepalaBalon(peta) {
   let bal = 0, fl = 0, sen = 0;
   for (const a of D.akun) { bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++; }
   // Keterangan warna + bentuk VPS; hanya bila ada lebih dari satu VPS.
-  const ket = '<div class="ketvps">Setiap kotak = satu VPS · garis air = floating 0% · tinggi/kedalaman = floating ÷ balance · besar balon = balance.</div>';
+  const ket = '<div class="ketvps">Setiap kotak = satu VPS · untung = balon di atas garis air, rugi = di bawah, floating 0 = di garis · makin jauh = makin besar floating ÷ balance · besar balon = balance.</div>';
   return '<div class="kepala"><div class="muted">' + kepalaWeb() + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
        + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>" + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
        + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button><button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb();
@@ -1034,7 +1034,7 @@ function tampilBalon() {
     b.el.querySelector(".nm").textContent = (a.nama || a.login).split(" ")[0];
     // Angka yang bergerak tiap pembaruan: equity (besar balon tetap mengikuti balance) dan floating (selalu tampil, 0 = "0").
     b.el.querySelector(".bl").textContent = ringkasUang(a.eq) + (akunSen(a) ? "¢" : "");
-    b.pct = a.bal > 0 ? a.fl / a.bal * 100 : null;
+    b.pct = a.bal > 0 && Math.abs(a.fl) >= 0.005 ? a.fl / a.bal * 100 : a.bal > 0 ? 0 : null;
     b.teksFl = (Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl)) + " · " + (b.pct === null ? "n/a" : tanda(b.pct) + "%");
     b.el.querySelector(".fl").textContent = b.teksFl;
     b.bal = Math.max(0, balanceUSD(a));
@@ -1084,10 +1084,11 @@ function sembunyiTip() { tipAktif = null; const t = document.getElementById("tip
 
 // TATA-BALON-AWAL (sama persis dengan Server\web\app.html; dicek Tests\dashboard-tests.mjs)
 // Tata letak balon: grup = [{v, akun: [{id, bal, pct}]}] urut nama VPS. Lebar kotak VPS sebanding jumlah akunnya (minimal 2 sel), kotak dibungkus
-// ke baris berikut bila tidak muat. Akun yang tidak muat satu deret disusun beberapa lapis; tiap lapis punya garis air sendiri (floating 0%),
-// balon naik / tenggelam sesuai floating ÷ balance dibanding skala ±persen terbesar. Besar balon sebanding akar balance (minimal 75% ukuran terbesar).
+// ke baris berikut bila tidak muat. Akun yang tidak muat satu deret disusun beberapa lapis; tiap lapis punya garis air sendiri (floating 0%):
+// untung = seluruh balon (sampai simpulnya) di atas garis, rugi = seluruh balon di bawah garis, tepat 0 = balon di tengah garis; makin besar
+// floating ÷ balance (dibanding skala ±persen terbesar) makin jauh dari garis. Besar balon sebanding akar balance (minimal 75% ukuran terbesar).
 function tataBalon(grup, W) {
-  const kecil = W < 600, sel = kecil ? 84 : 104, lapisH = kecil ? 176 : 196, gap = 8, kepala = 14;
+  const kecil = W < 600, sel = kecil ? 84 : 104, lapisH = kecil ? 210 : 240, gap = 8, kepala = 14;
   const maksKol = Math.max(1, Math.floor((W - 2 * gap) / sel));
   const semua = grup.flatMap(g => g.akun);
   const skala = Math.max(10, Math.ceil(Math.max(0, ...semua.map(a => Math.abs(a.pct || 0))) / 10) * 10);
@@ -1115,15 +1116,18 @@ function tataBalon(grup, W) {
     for (const x of br) {
       const t = kotak[x.g.v], n = x.g.akun.length, lh = (tinggi - kepala) / t.lapis;
       t.height = tinggi;
-      const rMaks = Math.min(lh * 0.18, t.width / t.kol * 0.42);
+      const rMaks = Math.min(lh * 0.13, t.width / t.kol * 0.42);
+      // Zona untung: badan + simpul (1,15r + 10) di atas garis; zona rugi: badan (1,15r + 2) di bawah garis dan tali (1,8r) tetap di dalam lapis.
+      // Garis air diletakkan supaya jarak naik = jarak turun.
       t.lapis = Array.from({ length: t.lapis }, (_, j) => {
-        const atas = top + kepala + j * lh, yMin = atas + 1.15 * rMaks + 4, yMaks = atas + lh - 1.8 * rMaks - 4;
-        return { top: atas, height: lh, air: (yMin + yMaks) / 2, jarak: Math.max(0, (yMaks - yMin) / 2) };
+        const atas = top + kepala + j * lh, bawah = atas + lh, air = (atas + bawah) / 2 + (8 - 0.65 * rMaks) / 2;
+        return { top: atas, height: lh, air, naik: Math.max(0, air - atas - 2.3 * rMaks - 14), turun: Math.max(0, bawah - air - 2.95 * rMaks - 6) };
       });
       x.g.akun.forEach((a, i) => {
         const j = Math.floor(i / t.kol), c = i % t.kol, isi = Math.min(t.kol, n - j * t.kol), L = t.lapis[j];
-        const p = Math.max(-1, Math.min(1, (a.pct || 0) / skala));
-        posisi[a.id] = { x: t.left + t.width * (c + 0.5) / isi, y: L.air - p * L.jarak, r: rMaks * Math.max(0.75, Math.sqrt((a.bal || 0) / balMaks)), lapis: j };
+        const p = Math.min(1, Math.abs(a.pct || 0) / skala), r = rMaks * Math.max(0.75, Math.sqrt((a.bal || 0) / balMaks));
+        const y = !(a.pct > 0 || a.pct < 0) ? L.air : a.pct > 0 ? L.air - 1.15 * r - 10 - p * L.naik : L.air + 1.15 * r + 2 + p * L.turun;
+        posisi[a.id] = { x: t.left + t.width * (c + 0.5) / isi, y, r, lapis: j };
       });
     }
     top += tinggi + gap + 4;
