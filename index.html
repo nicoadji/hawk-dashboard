@@ -102,10 +102,12 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 /* Tampilan balon (dashboard web): satu balon per akun, luas balon sebanding balance, warna = floating. */
 #langit { position: relative; overflow: hidden; height: 70vh; min-height: 320px; margin-top: 8px; border-radius: 14px;
           background: radial-gradient(ellipse at 50% 120%, #1d3557 0%, #141a26 55%, #0e1118 100%); touch-action: manipulation; }
-.kotakvps { position:absolute; border:1px solid #6b809b; border-radius:12px; overflow:hidden; pointer-events:none; }
-.kotakvps .nama-vps { position:absolute; top:0; left:12px; max-width:calc(100% - 24px); padding:2px 8px; background:#141a26; color:#e9f2ff; font-size:12px; z-index:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.airvps { position:absolute; top:50%; left:0; right:0; bottom:0; border-top:2px solid #80d6ee; background:linear-gradient(#1f719a44,#09263f99); }
-.airvps span { position:absolute; top:-20px; right:8px; color:#a9e8ff; font-size:11px; }
+.kotakvps { position:absolute; border:1px solid #6b809b; border-radius:12px; pointer-events:none; background:#101828aa; }
+.kotakvps .nama-vps { position:absolute; top:-9px; left:12px; max-width:calc(100% - 24px); padding:0 8px; line-height:16px; background:#141a26; border:1px solid #6b809b; border-radius:8px;
+                      color:#e9f2ff; font-size:12px; font-weight:600; z-index:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.airvps { position:absolute; left:0; right:0; border-top:2px solid #80d6ee; background:linear-gradient(#1f719a44,#09263f99); }
+.airvps span { position:absolute; top:1px; left:3px; color:#a9e8ff; font-size:9px; opacity:.8; }
+.lapisvps { position:absolute; left:8px; right:8px; border-top:1px dashed #6b809b88; }
 .balon { position: absolute; left: 0; top: 0; border-radius: 50% 50% 47% 47% / 54% 54% 46% 46%; display: flex; flex-direction: column;
          align-items: center; justify-content: center; text-align: center; color: #fff; cursor: pointer; user-select: none; will-change: transform;
          text-shadow: 0 1px 2px rgba(0,0,0,.45); filter: drop-shadow(0 6px 7px rgba(0,0,0,.4)); line-height: 1.15; }
@@ -995,7 +997,8 @@ function tampilBalon() {
     // Angka yang bergerak tiap pembaruan: equity (besar balon tetap mengikuti balance) dan floating (selalu tampil, 0 = "0").
     b.el.querySelector(".bl").textContent = ringkasUang(a.eq) + (akunSen(a) ? "¢" : "");
     b.pct = a.bal > 0 ? a.fl / a.bal * 100 : null;
-    b.el.querySelector(".fl").textContent = (Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl)) + " · " + (b.pct === null ? "n/a" : tanda(b.pct) + "%");
+    b.teksFl = (Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl)) + " · " + (b.pct === null ? "n/a" : tanda(b.pct) + "%");
+    b.el.querySelector(".fl").textContent = b.teksFl;
     b.bal = Math.max(0, balanceUSD(a));
   });
   for (const k of Object.keys(balon)) if (!ada.has(k)) { balon[k].el.remove(); delete balon[k]; }
@@ -1003,64 +1006,87 @@ function tampilBalon() {
   if (!animBalon) { waktuBalon = performance.now(); animBalon = requestAnimationFrame(geserBalon); }
 }
 
-// Kotak per VPS; tinggi balon di dalamnya mengikuti floating persen, bukan gerak acak.
-let titikBalon = null;
-function titikVPS(nama, bobot, W, H) {
-  const n = nama.length, kol = Math.max(1, Math.min(n, Math.floor(W / 280))), bar = Math.ceil(n / kol), t = {};
-  nama.forEach((v, i) => {
-    const left = (i % kol) * W / kol + 4, top = Math.floor(i / kol) * H / bar + 4, width = W / kol - 8, height = H / bar - 8;
-    t[v] = { left, top, width, height, x:left + width / 2, y:top + height / 2 };
-  });
-  return t;
+// TATA-BALON-AWAL (sama persis dengan Server\web\app.html; dicek Tests\dashboard-tests.mjs)
+// Tata letak balon: grup = [{v, akun: [{id, bal, pct}]}] urut nama VPS. Lebar kotak VPS sebanding jumlah akunnya (minimal 2 sel), kotak dibungkus
+// ke baris berikut bila tidak muat. Akun yang tidak muat satu deret disusun beberapa lapis; tiap lapis punya garis air sendiri (floating 0%),
+// balon naik / tenggelam sesuai floating ÷ balance dibanding skala ±persen terbesar. Besar balon sebanding akar balance (minimal 75% ukuran terbesar).
+function tataBalon(grup, W) {
+  const kecil = W < 600, sel = kecil ? 84 : 104, lapisH = kecil ? 176 : 196, gap = 8, kepala = 14;
+  const maksKol = Math.max(1, Math.floor((W - 2 * gap) / sel));
+  const semua = grup.flatMap(g => g.akun);
+  const skala = Math.max(10, Math.ceil(Math.max(0, ...semua.map(a => Math.abs(a.pct || 0))) / 10) * 10);
+  const balMaks = Math.max(1e-9, ...semua.map(a => a.bal || 0));
+  const baris = [];
+  let cur = [], pakai = gap;
+  for (const g of grup) {
+    const mau = Math.min(W - 2 * gap, Math.max(2 * sel, Math.min(g.akun.length, maksKol) * sel));
+    if (cur.length && pakai + mau + gap > W) { baris.push(cur); cur = []; pakai = gap; }
+    cur.push({ g, mau }); pakai += mau + gap;
+  }
+  if (cur.length) baris.push(cur);
+  const kotak = {}, posisi = {};
+  let top = gap + 4;
+  for (const br of baris) {
+    const jumlah = br.reduce((s, x) => s + x.mau, 0), ruang = W - gap * (br.length + 1);
+    let left = gap, tinggi = 0;
+    for (const x of br) {
+      const n = Math.max(1, x.g.akun.length), width = ruang * x.mau / jumlah;
+      const lapis = Math.ceil(n / Math.max(1, Math.min(n, Math.floor(width / sel)))), kol = Math.ceil(n / lapis);
+      kotak[x.g.v] = { left, top, width, kol, lapis: lapis };
+      tinggi = Math.max(tinggi, kepala + lapis * lapisH);
+      left += width + gap;
+    }
+    for (const x of br) {
+      const t = kotak[x.g.v], n = x.g.akun.length, lh = (tinggi - kepala) / t.lapis;
+      t.height = tinggi;
+      const rMaks = Math.min(lh * 0.18, t.width / t.kol * 0.42);
+      t.lapis = Array.from({ length: t.lapis }, (_, j) => {
+        const atas = top + kepala + j * lh, yMin = atas + 1.15 * rMaks + 4, yMaks = atas + lh - 1.8 * rMaks - 4;
+        return { top: atas, height: lh, air: (yMin + yMaks) / 2, jarak: Math.max(0, (yMaks - yMin) / 2) };
+      });
+      x.g.akun.forEach((a, i) => {
+        const j = Math.floor(i / t.kol), c = i % t.kol, isi = Math.min(t.kol, n - j * t.kol), L = t.lapis[j];
+        const p = Math.max(-1, Math.min(1, (a.pct || 0) / skala));
+        posisi[a.id] = { x: t.left + t.width * (c + 0.5) / isi, y: L.air - p * L.jarak, r: rMaks * Math.max(0.75, Math.sqrt((a.bal || 0) / balMaks)), lapis: j };
+      });
+    }
+    top += tinggi + gap + 4;
+  }
+  return { kotak, posisi, skala, H: top };
 }
-// Jari-jari tujuan: luas semua balon ±40% langit (r sebanding akar balance), dengan batas kecil supaya tulisan tetap terbaca.
+// TATA-BALON-AKHIR
+let titikBalon = null;
 function ukurBalon() {
   const langit = document.getElementById("langit");
   if (!langit) return;
-  // Langit mengisi sisa layar di bawah kepala (tinggi kepala berbeda di HP dan laptop), supaya halaman tidak perlu digeser.
-  langit.style.height = Math.max(320, window.innerHeight - (langit.getBoundingClientRect().top + window.scrollY) - 16) + "px";
-  const W = langit.clientWidth, H = langit.clientHeight, daftar = Object.values(balon);
-  const namaVps = [...new Set(daftar.map(b => b.vps || ""))].sort((p, q) => p.localeCompare(q)), bobot = {};
-  for (const b of daftar) bobot[b.vps || ""] = (bobot[b.vps || ""] || 0) + b.bal;
-  const kol = Math.max(1, Math.min(namaVps.length, Math.floor(W / 280))), bar = Math.ceil(namaVps.length / kol);
-  langit.style.height = Math.max(H, bar * 280) + "px";
-  const kotakLama = titikBalon;
-  titikBalon = titikVPS(namaVps, bobot, W, langit.clientHeight);
-  const skala = Math.max(10, Math.ceil(Math.max(0, ...daftar.map(b => Math.abs(b.pct || 0))) / 10) * 10);
-  langit.querySelectorAll(".kotakvps").forEach(el => el.remove());
-  for (const v of namaVps) {
-    const t = titikBalon[v], el = document.createElement("div");
-    el.className = "kotakvps"; el.dataset.vps = v;
-    el.style.cssText = "left:" + t.left + "px;top:" + t.top + "px;width:" + t.width + "px;height:" + t.height + "px";
-    el.innerHTML = '<span class="nama-vps">' + esc(v || "-") + '</span><div class="airvps"><span>0% · skala ±' + skala + '%</span></div>';
-    langit.prepend(el);
+  const daftar = Object.values(balon), W = langit.clientWidth;
+  const namaVps = [...new Set(daftar.map(b => b.vps || ""))].sort((p, q) => p.localeCompare(q));
+  const tata = tataBalon(namaVps.map(v => ({ v, akun: daftar.filter(b => (b.vps || "") === v).sort((p, q) => String(p.login).localeCompare(String(q.login)))
+    .map(b => ({ id: b.login, bal: b.bal, pct: b.pct })) })), W);
+  // Langit setinggi sisa layar, atau lebih bila lapis balon butuh tempat (halaman digeser ke bawah).
+  langit.style.height = Math.max(320, window.innerHeight - (langit.getBoundingClientRect().top + window.scrollY) - 16, tata.H) + "px";
+  const kunci = JSON.stringify(tata.kotak);
+  if (kunci !== (titikBalon && titikBalon.kunci)) {
+    langit.querySelectorAll(".kotakvps").forEach(el => el.remove());
+    for (const v of namaVps) {
+      const t = tata.kotak[v], el = document.createElement("div");
+      el.className = "kotakvps"; el.dataset.vps = v;
+      el.style.cssText = "left:" + t.left + "px;top:" + t.top + "px;width:" + t.width + "px;height:" + t.height + "px";
+      el.innerHTML = '<span class="nama-vps">' + esc(v || "-") + " · " + daftar.filter(b => (b.vps || "") === v).length + " akun · skala ±" + tata.skala + "%</span>"
+        + t.lapis.map((L, j) => '<div class="airvps" style="top:' + (L.air - t.top) + "px;height:" + (L.top + L.height - L.air) + 'px"><span>0%</span></div>'
+          + (j ? '<div class="lapisvps" style="top:' + (L.top - t.top) + 'px"></div>' : "")).join("");
+      langit.prepend(el);
+    }
   }
-  // Balon baru muncul di dekat titik VPS-nya (atau acak bila tanpa titik), tidak terjebak di kelompok lain.
-  for (const b of daftar) if (isNaN(b.x)) {
-    const t = titikBalon && titikBalon[b.vps || ""];
-    b.x = t ? t.x + (Math.random() - 0.5) * 60 : W * (0.15 + 0.7 * Math.random());
-    b.y = t ? t.y + (Math.random() - 0.5) * 60 : H * (0.15 + 0.7 * Math.random());
-  }
-  const total = daftar.reduce((s, b) => s + b.bal, 0) || 1;
-  const k = Math.sqrt(0.4 * W * H / (Math.PI * total));
+  titikBalon = { kunci, kotak: tata.kotak };
   for (const b of daftar) {
-    const t = titikBalon[b.vps], kelompok = daftar.filter(x => x.vps === b.vps).sort((a, b) => String(a.login).localeCompare(String(b.login)));
-    const maks = Math.min(t.height * 0.14, t.width / (kelompok.length * 2.5));
-    b.rT = Math.min(maks, Math.max(Math.min(22, maks), k * Math.sqrt(b.bal)));
-    const jarak = Math.max(0, t.height / 2 - t.height * 0.14 * 1.8 - 18);
-    b.tx = t.left + t.width * (kelompok.indexOf(b) + 0.5) / kelompok.length;
-    b.ty = t.y - (b.pct || 0) / skala * jarak;
-    const lama = kotakLama && kotakLama[b.vps];
-    if(!lama || lama.left !== t.left || lama.top !== t.top || lama.width !== t.width || lama.height !== t.height) { b.x=b.tx; b.y=b.ty; }
-    if (!b.r) { b.x = b.tx; b.y = b.ty; b.r = b.rT; }
+    const p = tata.posisi[b.login];
+    b.tx = p.x; b.ty = p.y; b.rT = p.r;
+    if (!b.r || isNaN(b.x)) { b.x = p.x; b.y = p.y; b.r = p.r; }
     const f = Math.max(9, Math.min(24, b.rT / 3.6));
     b.el.style.fontSize = f + "px";
-    // Nama VPS selalu tampil: minimal 9px; di balon kecil boleh melewati tepi balon (bayangan teks menjaga keterbacaan).
-    const vp = b.el.querySelector(".vp");
-    vp.style.fontSize = Math.max(9, f * 0.62) + "px";
-    vp.style.maxWidth = b.rT < 40 ? "170%" : "";
-    b.el.querySelector(".nm").style.display = b.rT < 34 ? "none" : "";
     b.el.querySelector(".fl").style.fontSize = Math.max(9, f * 0.72) + "px";
+    b.el.querySelector(".fl").textContent = b.rT < 34 ? (b.pct === null ? "n/a" : tanda(b.pct) + "%") : b.teksFl;
   }
 }
 
@@ -1072,11 +1098,8 @@ function geserBalon(kini) {
   for (const b of daftar) {
     b.r += (b.rT - b.r) * Math.min(1, dt * 3);
     b.fase += dt;
-    const t = titikBalon[b.vps];
-    b.x += (b.tx + Math.sin(b.fase) * Math.min(3, t.width / 100) - b.x) * Math.min(1, dt * 3);
+    b.x += (b.tx + Math.sin(b.fase) * 2 - b.x) * Math.min(1, dt * 3);
     b.y += (b.ty - b.y) * Math.min(1, dt * 3);
-    b.x = Math.min(t.left + t.width - b.r, Math.max(t.left + b.r, b.x));
-    b.y = Math.min(t.top + t.height - b.r * 1.8 - 8, Math.max(t.top + b.r * 1.15 + 20, b.y));
   }
   for (const b of daftar) {
     b.el.style.width = 2 * b.r + "px"; b.el.style.height = 2.3 * b.r + "px";
