@@ -317,6 +317,8 @@ function urai(teks) {
                     npos: +f[9 + np], lot: +f[10 + np], profit: +f[11 + np], lvl: +f[12 + np], npnd: +f[13 + np] });
     }
   }
+  // Telegram: akun komputer ini memakai nama VPS baris H (web mengisinya per komputer di ambilWeb).
+  for (const a of d.akun) a.vps = d.vps;
   return d;
 }
 
@@ -660,8 +662,8 @@ function tampil() {
   if(!glob.dirty) muatJatah();
   const a = akunIni(), c = chartIni(a), salah = semuaSalah(), lebar = modeLebar;
   let h = '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg())
-        + "</div>" + (WEB ? '<button class="ghost kecil" id="kebalon">&#x1F388; Balon</button><button class="ghost kecil" id="keluar">Keluar</button>'
-        : bisaPenuh() ? '<button class="ghost kecil" id="penuh">' + (tg.isFullscreen ? "Keluar layar penuh" : "&#x26F6; Layar penuh") + "</button>" : "") + "</div>"
+        + "</div>" + '<button class="ghost kecil" id="kebalon">&#x1F388; Balon</button>' + (WEB ? '<button class="ghost kecil" id="keluar">Keluar</button>'
+        : tombolPenuh()) + "</div>"
         + (WEB ? peringatanWeb() : "");
   if (lebar) h += '<div class="akungrid">' + D.akun.map((x, i) => kartuAkun(x, D.akun.length > 1 ? i : -1, D.akun.length > 1 && x === a)).join("") + "</div>";
   else {
@@ -697,8 +699,6 @@ function pasang() {
   // Ganti akun / chart = Diversity kembali "-" supaya pengaturan global tidak terbawa ke akun lain tanpa sengaja.
   document.querySelectorAll("[data-akun]").forEach(b => { b.onclick = () => { pilihAkun = +b.dataset.akun; muatJatah(); tampil(); }; });
   document.querySelectorAll("[data-chart]").forEach(b => { b.onclick = () => { pilihChart[a.login] = +b.dataset.chart; muatJatah(); tampil(); }; });
-  const penuh = document.getElementById("penuh");
-  if (penuh) penuh.onclick = () => { try { if (tg.isFullscreen) tg.exitFullscreen(); else tg.requestFullscreen(); } catch (e) { alertTg("Layar penuh tidak didukung di sini."); } };
   pasangKeluar();
   if (!c) return;
   const kTP = a.login + "|" + c.sym;
@@ -788,7 +788,7 @@ function cekUkuran() {
 window.addEventListener("resize", cekUkuran);
 if (tg && tg.onEvent) {
   tg.onEvent("viewportChanged", cekUkuran);
-  tg.onEvent("fullscreenChanged", () => { if (D) tampil(); });
+  tg.onEvent("fullscreenChanged", () => { if (D) { if (modeBalon) { tampilBalon(); ukurBalon(); } else tampil(); } });
   tg.onEvent("fullscreenFailed", e => alertTg("Layar penuh tidak bisa dibuka di perangkat ini" + (e && e.error ? " (" + e.error + ")" : "") + "."));
 }
 
@@ -879,7 +879,7 @@ async function ambilTg() {
   gambarTg();
   jedaTg = setTimeout(ambilTg, WEB_JEDA);
 }
-function gambarTg() { if (sedangKetik()) renderTunda = true; else tampil(); }
+function gambarTg() { if (modeBalon) tampilBalon(); else if (sedangKetik()) renderTunda = true; else tampil(); }
 document.addEventListener("visibilitychange", () => { if (tiketTg) { if (document.hidden) clearTimeout(jedaTg); else ambilTg(); } });
 
 // VPS yang kirimannya terlambat (EA mati / VPS mati / internet VPS putus), lalu status perintah web 10 menit terakhir.
@@ -945,7 +945,11 @@ function pasangKeluar() {
   else if (keluar) keluar.onclick = () => { try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} pinWeb = ""; clearTimeout(jedaWeb); hentikanBalon(); D = null; layarPin(""); };
   const kebalon = document.getElementById("kebalon");
   if (kebalon) kebalon.onclick = () => gantiBalon(true);
+  const penuh = document.getElementById("penuh");
+  if (penuh) penuh.onclick = () => { try { if (tg.isFullscreen) tg.exitFullscreen(); else tg.requestFullscreen(); } catch (e) { alertTg("Layar penuh tidak didukung di sini."); } };
 }
+// Tombol layar penuh Mini App Telegram (tampilan detail dan balon).
+const tombolPenuh = () => bisaPenuh() ? '<button class="ghost kecil" id="penuh">' + (tg.isFullscreen ? "Keluar layar penuh" : "&#x26F6; Layar penuh") + "</button>" : "";
 
 // ---------- tampilan balon ----------
 // Satu balon per akun (baris atas = nama VPS, lalu nama akun, equity, floating): luas sebanding balance (akun sen dibagi 100 supaya setara USD), warna = floating (hijau untung, merah rugi, biru tanpa
@@ -988,9 +992,10 @@ function kepalaBalon(peta) {
   for (const a of D.akun) { bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++; }
   // Keterangan warna + bentuk VPS; hanya bila ada lebih dari satu VPS.
   const ket = '<div class="ketvps">Setiap kotak = satu VPS · untung = balon di atas garis air, rugi = di bawah, floating 0 = di garis · makin jauh = makin besar floating ÷ balance · besar balon = balance.</div>';
-  return '<div class="kepala"><div class="muted">' + kepalaWeb() + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
+  return '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg()) + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
        + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>" + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
-       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button><button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb();
+       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button>'
+       + (WEB ? '<button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb() : tombolPenuh() + "</div>");
 }
 
 // Dipanggil tiap data baru: kepala ditulis ulang, balon yang sudah ada hanya diganti isi + ukuran tujuannya (animasi tidak terputus).
@@ -1261,7 +1266,7 @@ document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (d
     if (!D.ts) throw new Error("Data dashboard rusak. Ketik /dash di bot untuk tombol baru.");
     const t = /\.k1\.([0-9a-f]{16,32}\.[12]\.\d{9,11}\.[0-9a-f]{64})/.exec(location.hash || "");
     if (t) tiketTg = t[1];
-    tampil();
+    if (modeBalon) tampilBalon(); else tampil();
     if (tiketTg) ambilTg();
   } catch (e) {
     app.innerHTML = '<div class="err">' + esc(e.message || e) + "</div>";
