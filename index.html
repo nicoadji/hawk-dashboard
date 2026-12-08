@@ -299,7 +299,9 @@ function urai(teks) {
     if (f[0] === "H" && f.length >= 5) { d.vps = f[2]; d.ts = +f[3]; d.peran = +f[4]; }
     else if (f[0] === "A" && f.length >= 14) {
       const a = { login: f[1], nama: f[2], broker: f[3], cur: f[4], bal: +f[5], eq: +f[6], fl: +f[7], ml: +f[8], demo: f[9] === "1",
-                  npos: +f[11], lot: +f[12], ts: +f[13], chart: [], versi: [] };
+                  npos: +f[11], lot: +f[12], ts: +f[13], chart: [], versi: [],
+                  // Modal bersih (deposit − withdraw) sejak V-81226; null = EA lama / riwayat belum terbaca.
+                  modal: f.length >= 16 && +f[14] >= 0 ? +f[14] - +f[15] : null };
       akun[a.login] = a; d.akun.push(a);
     } else if (f[0] === "S" && f.length >= 5 && akun[f[1]]) {
       // Satu kartu per simbol (dua chart simbol sama di satu akun tidak boleh membuat perintah ganda). Kolom 6 = versi EA (sejak V-11226).
@@ -583,7 +585,9 @@ function kartuAkun(x, i, on) {
      + "<div>Balance <b>" + uang(x.bal) + " " + esc(x.cur) + "</b></div><div>Equity <b>" + uang(x.eq) + "</b></div>"
      + '<div>Floating <b class="' + (x.fl >= 0 ? "pos" : "neg") + '">' + tanda(x.fl) + '</b></div><div>Margin level <b class="' + (x.ml > 0 && x.ml < 300 ? "neg" : "") + '">'
      + (x.ml > 0 ? uang(x.ml) + "%" : "-") + "</b></div><div>Posisi <b>" + x.npos + "</b> · " + angka(x.lot, 2) + ' lot</div><div class="muted' + (x.basi ? " neg" : "") + '">data '
-     + jamWIB(x.ts, WEB) + " WIB</div></div></div>";
+     + jamWIB(x.ts, WEB) + " WIB</div>"
+     + (x.modal === null || x.modal === undefined ? "" : "<div>Modal masuk <b>" + uang(x.modal) + '</b></div><div>Sejak awal <b class="' + (x.eq - x.modal >= 0 ? "pos" : "neg") + '">'
+        + tanda(x.eq - x.modal) + "</b></div>") + "</div></div>";
 }
 
 // Kode tipe dari EA (F1, H2, S3, M0) ditampilkan nama lengkap: Farmer1, Hunter2, Soldier3, Manual0.
@@ -987,14 +991,35 @@ function gantiBalon(on) {
 
 function hentikanBalon() { cancelAnimationFrame(animBalon); animBalon = 0; balon = {}; sembunyiTip(); }
 
+// Garis air balon: "fl" = floating (equity − balance sekarang), "awal" = sejak awal (equity − modal bersih deposit − withdraw, sejak EA V-81226).
+const SIMPAN_GARIS = "hawkDashGaris";
+let garisAir = "fl";
+try { if (localStorage.getItem(SIMPAN_GARIS) === "awal") garisAir = "awal"; } catch (e) {}
+// PnL akun menurut garis air terpilih, mata uang akun (USC untuk akun cent); null = modal belum diketahui (EA lama).
+const pnlBalon = (a, garis = garisAir) => garis === "awal" ? (a.modal === null || a.modal === undefined ? null : a.eq - a.modal) : a.fl;
+const satuanAkun = a => (akunSen(a) ? "USC" : String(a.cur || "USD").toUpperCase());
+function uangPendek(x) {
+  const m = Math.abs(x), t = x > 0 ? "+" : x < 0 ? "-" : "";
+  return m < 0.005 ? "0" : t + (m >= 1e6 ? (m / 1e6).toFixed(2) + "M" : m >= 1e4 ? (m / 1e3).toFixed(1) + "K" : m >= 100 ? m.toFixed(0) : m.toFixed(2));
+}
+const teksPnl = (a, garis = garisAir) => { const v = pnlBalon(a, garis); return v === null ? "modal ?" : uangPendek(v) + " " + satuanAkun(a); };
+
 function kepalaBalon(peta) {
-  let bal = 0, fl = 0, sen = 0;
-  for (const a of D.akun) { bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++; }
-  // Keterangan warna + bentuk VPS; hanya bila ada lebih dari satu VPS.
-  const ket = '<div class="ketvps">Setiap kotak = satu VPS · untung = balon di atas garis air, rugi = di bawah, floating 0 = di garis · makin jauh = makin besar floating ÷ balance · besar balon = balance.</div>';
+  let bal = 0, fl = 0, sen = 0, awal = 0, tahu = 0;
+  for (const a of D.akun) {
+    bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++;
+    const v = pnlBalon(a, "awal"); if (v !== null) { awal += akunSen(a) ? v / 100 : v; tahu++; }
+  }
+  const ket = '<div class="ketvps" style="display:block">Setiap kotak = satu VPS · garis air = '
+    + (garisAir === "awal" ? "<b>modal masuk</b> (deposit − withdraw): balon di atas = akun untung sejak awal, di bawah = rugi sejak awal"
+                          : "<b>floating 0</b> (balance sekarang): balon di atas = posisi terbuka sedang untung, di bawah = rugi")
+    + " · makin jauh = makin besar USD · besar balon = balance" + (garisAir === "awal" && tahu < D.akun.length ? " · \"modal ?\" = EA belum V-81226" : "") + ".</div>";
   return '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg()) + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
-       + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>" + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
-       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button>'
+       + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>"
+       + (tahu ? '<span>Sejak awal <b class="' + (awal >= 0 ? "pos" : "neg") + '">' + tanda(awal) + "</b>" + (tahu < D.akun.length ? " (" + tahu + "/" + D.akun.length + " akun)" : "") + "</span>" : "")
+       + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
+       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kegaris">Garis air: ' + (garisAir === "awal" ? "Sejak awal" : "Floating") + " &#x21C4;</button>"
+       + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button>'
        + (WEB ? '<button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb() : tombolPenuh() + "</div>");
 }
 
@@ -1012,6 +1037,11 @@ function tampilBalon() {
   kepala.innerHTML = kepalaBalon(peta);
   pasangKeluar();
   document.getElementById("kedetail").onclick = () => gantiBalon(false);
+  document.getElementById("kegaris").onclick = () => {
+    garisAir = garisAir === "awal" ? "fl" : "awal";
+    try { localStorage.setItem(SIMPAN_GARIS, garisAir); } catch (e) {}
+    titikBalon = null; tampilBalon();
+  };
   const W = langit.clientWidth, H = langit.clientHeight, ada = new Set();
   D.akun.forEach((a, i) => {
     ada.add(a.login);
@@ -1039,8 +1069,10 @@ function tampilBalon() {
     b.el.querySelector(".nm").textContent = (a.nama || a.login).split(" ")[0];
     // Angka yang bergerak tiap pembaruan: equity (besar balon tetap mengikuti balance) dan floating (selalu tampil, 0 = "0").
     b.el.querySelector(".bl").textContent = ringkasUang(a.eq) + (akunSen(a) ? "¢" : "");
-    b.pct = a.bal > 0 && Math.abs(a.fl) >= 0.005 ? a.fl / a.bal * 100 : a.bal > 0 ? 0 : null;
-    b.teksFl = (Math.abs(a.fl) < 0.005 ? "0" : (a.fl > 0 ? "+" : "") + ringkasUang(a.fl)) + " · " + (b.pct === null ? "n/a" : tanda(b.pct) + "%");
+    // Posisi naik/turun = PnL garis air terpilih dalam USD (akun cent /100 supaya sebanding); tulisan = mata uang akun (USD / USC).
+    const v = pnlBalon(a);
+    b.pct = v === null || Math.abs(v) < 0.005 ? 0 : akunSen(a) ? v / 100 : v;
+    b.teksFl = teksPnl(a);
     b.el.querySelector(".fl").textContent = b.teksFl;
     b.bal = Math.max(0, balanceUSD(a));
   });
@@ -1053,12 +1085,14 @@ function tampilBalon() {
 
 // Info detail akun di dekat kursor (mouse saja); dibangun ulang tiap gerak supaya angka live ikut terbaru.
 function isiTip(a) {
-  const pct = a.bal > 0 ? a.fl / a.bal * 100 : null, sen = akunSen(a) ? " (cent)" : "";
-  const baris = (k, v) => "<span>" + k + "</span><span>" + v + "</span>";
+  const sen = akunSen(a) ? " (cent)" : "", u = " " + satuanAkun(a), awal = pnlBalon(a, "awal");
+  const baris = (k, v) => "<span>" + k + "</span><span>" + v + "</span>", warna = x => '<span class="' + (x >= 0 ? "pos" : "neg") + '">' + tanda(x) + u + "</span>";
   let h = '<b class="j">' + esc(a.nama || a.login) + "</b> · " + esc(a.login) + " · " + (a.demo ? "DEMO" : "REAL") + (a.lihat ? " · hanya lihat" : "")
     + '<div class="g">' + baris("VPS", esc(a.vps || "-")) + baris("Broker", esc(a.broker || "-") + " · " + esc(a.cur || "") + sen)
-    + baris("Balance", uang(a.bal)) + baris("Equity", uang(a.eq))
-    + baris("Floating", '<span class="' + (a.fl >= 0 ? "pos" : "neg") + '">' + tanda(a.fl) + (pct === null ? "" : " (" + tanda(pct) + "%)") + "</span>")
+    + baris("Balance", uang(a.bal) + u) + baris("Equity", uang(a.eq) + u)
+    + baris("Floating", warna(a.fl))
+    + baris("Modal masuk", awal === null ? "belum ada (EA lama)" : uang(a.modal) + u)
+    + baris("Sejak awal", awal === null ? "-" : warna(awal))
     + baris("Margin level", a.ml > 0 ? uang(a.ml) + "%" : "-") + baris("Posisi", (a.npos || 0) + " · " + angka(a.lot || 0, 2) + " lot")
     + baris("EA", esc((a.versi || []).join(", ") || "-")) + baris("Data", a.ts ? jamWIB(a.ts, true) + " WIB" + (a.basi ? ' <span class="neg">terlambat</span>' : "") : "-") + "</div>";
   for (const c of a.chart || []) {
@@ -1091,12 +1125,13 @@ function sembunyiTip() { tipAktif = null; const t = document.getElementById("tip
 // Tata letak balon: grup = [{v, akun: [{id, bal, pct}]}] urut nama VPS. Lebar kotak VPS sebanding jumlah akunnya (minimal 2 sel), kotak dibungkus
 // ke baris berikut bila tidak muat. Akun yang tidak muat satu deret disusun beberapa lapis; tiap lapis punya garis air sendiri (floating 0%):
 // untung = seluruh balon (sampai simpulnya) di atas garis, rugi = seluruh balon di bawah garis, tepat 0 = balon di tengah garis; makin besar
-// floating ÷ balance (dibanding skala ±persen terbesar) makin jauh dari garis. Besar balon sebanding akar balance (minimal 75% ukuran terbesar).
+// PnL (pct = nilai USD garis air terpilih, dibanding skala ± terbesar dibulatkan 1/2/2,5/5 × 10^n) makin jauh dari garis. Besar balon sebanding akar balance (minimal 75% ukuran terbesar).
 function tataBalon(grup, W) {
   const kecil = W < 600, sel = kecil ? 84 : 104, lapisH = kecil ? 210 : 240, gap = 8, kepala = 14;
   const maksKol = Math.max(1, Math.floor((W - 2 * gap) / sel));
   const semua = grup.flatMap(g => g.akun);
-  const skala = Math.max(10, Math.ceil(Math.max(0, ...semua.map(a => Math.abs(a.pct || 0))) / 10) * 10);
+  const terbesar = Math.max(1, ...semua.map(a => Math.abs(a.pct || 0))), dasar = Math.pow(10, Math.floor(Math.log10(terbesar)));
+  const skala = [1, 2, 2.5, 5, 10].map(k => k * dasar).find(x => x >= terbesar - 1e-9);
   const balMaks = Math.max(1e-9, ...semua.map(a => a.bal || 0));
   const baris = [];
   let cur = [], pakai = gap;
@@ -1157,8 +1192,8 @@ function ukurBalon() {
       const t = tata.kotak[v], el = document.createElement("div");
       el.className = "kotakvps"; el.dataset.vps = v;
       el.style.cssText = "left:" + t.left + "px;top:" + t.top + "px;width:" + t.width + "px;height:" + t.height + "px";
-      el.innerHTML = '<span class="nama-vps">' + esc(v || "-") + " · " + daftar.filter(b => (b.vps || "") === v).length + " akun · skala ±" + tata.skala + "%</span>"
-        + t.lapis.map((L, j) => '<div class="airvps" style="top:' + (L.air - t.top) + "px;height:" + (L.top + L.height - L.air) + 'px"><span>0%</span></div>'
+      el.innerHTML = '<span class="nama-vps">' + esc(v || "-") + " · " + daftar.filter(b => (b.vps || "") === v).length + " akun · skala ±" + tata.skala + " USD</span>"
+        + t.lapis.map((L, j) => '<div class="airvps" style="top:' + (L.air - t.top) + "px;height:" + (L.top + L.height - L.air) + 'px"><span>' + (garisAir === "awal" ? "modal" : "floating 0") + '</span></div>'
           + (j ? '<div class="lapisvps" style="top:' + (L.top - t.top) + 'px"></div>' : "")).join("");
       langit.prepend(el);
     }
@@ -1171,7 +1206,7 @@ function ukurBalon() {
     const f = Math.max(9, Math.min(24, b.rT / 3.6));
     b.el.style.fontSize = f + "px";
     b.el.querySelector(".fl").style.fontSize = Math.max(9, f * 0.72) + "px";
-    b.el.querySelector(".fl").textContent = b.rT < 34 ? (b.pct === null ? "n/a" : tanda(b.pct) + "%") : b.teksFl;
+    b.el.querySelector(".fl").textContent = b.teksFl;
   }
 }
 
