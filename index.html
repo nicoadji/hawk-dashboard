@@ -118,6 +118,7 @@ pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); paddi
 /* Simpul dan tali di ujung bawah balon. */
 .balon::after { content: ""; position: absolute; left: var(--tx, 50%); top: calc(var(--ty, 100%) - 1px); width: 0; height: 0; margin-left: -5px; border: 5px solid transparent;
                 border-bottom: 0; border-top: 8px solid var(--warna); }
+.balon .batang { position: absolute; left: calc(100% + 3px); width: 6px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
 .balon .tali { position: absolute; left:50%; top:100%; width:1px; height:25%; margin-top:6px; background:rgba(255,255,255,.4); pointer-events:none; }
 .balon .vp { display:none; }
 /* Tanda live: berkedip sekali tiap data baru (kepala halaman ditulis ulang tiap pembaruan). */
@@ -187,6 +188,19 @@ const tipeGlob = () => glob.p.map((p, i) => nilaiJatah(p) > 0 ? i + 1 : 0).filte
 // Versi EA "V-DMMYY[huruf]" (mis. V-71226a) sejak 7 Des 2026 mendukung jatah.
 const versiJatah = v => { const m = /^V-(\d{1,2})(\d{2})(\d{2})[a-z]?$/.exec(String(v || "")); return !!m && (+m[3] * 10000 + +m[2] * 100 + +m[1]) >= 261207; };
 const dukungJatah = c => !!c && (versiJatah(c.versi) || c.hawk.some(w => w.np >= 26));
+// Laporan PDF putaran sejak EA V-81226b (huruf akhir ikut dibandingkan: a = 1, b = 2).
+const kodeVersi = v => { const m = /^V-(\d{1,2})(\d{2})(\d{2})([a-z]?)$/.exec(String(v || "")); return m ? (+m[3] * 10000 + +m[2] * 100 + +m[1]) * 100 + (m[4] ? m[4].charCodeAt(0) - 96 : 0) : 0; };
+const dukungLaporan = c => !!c && kodeVersi(c.versi) >= 26120802;
+const NAMA_LAPORAN = ["", "Hari ini", "Minggu ini (Senin–Sabtu)", "Bulan ini (tgl 1–akhir)"];
+let pilihLaporan = 1;
+function kartuLaporan(a, c, mati) {
+  const bisa = dukungLaporan(c), m = mati || (bisa ? "" : " disabled");
+  return '<div class="card"><div class="row-tp"><span>&#x1F4C4; Laporan PDF</span><select id="jenislap"' + m + ">"
+    + [1, 2, 3].map(v => '<option value="' + v + '"' + (v === pilihLaporan ? " selected" : "") + ">" + NAMA_LAPORAN[v] + "</option>").join("")
+    + '</select><button id="oklap"' + m + ">Buat PDF</button></div>"
+    + '<div class="muted" style="margin-top:4px">' + (bisa ? "Putaran yang selesai (L1 sampai semua posisi magic itu tertutup) dan PnL-nya, akun " + esc(a.login)
+      + " saja. PDF dikirim bot ke grup laporan." : "EA akun ini belum mendukung laporan PDF (perlu V-81226b).") + "</div></div>";
+}
 function muatJatah() {
   const a = akunIni(), c = chartIni(a);
   glob.p = DIVERSITY.map((_, i) => {
@@ -691,6 +705,7 @@ function tampil() {
      + '<div class="row-tp"><input id="tp"' + mati + ' inputmode="decimal" placeholder="TP baru" value="' + esc(tpBaru[kTP] || "") + '" class="' + tpCls + '"><button id="oktp"' + mati + ">OK</button>"
      + pilihGlobal(mati) + '<button class="kanan" id="ok"' + mati + ">OK</button></div>"
      + '<div class="muted" style="margin-top:4px">1-4 jalan pintas · 5 reset · 6 tampilkan LS Param · 7 hapus LS Param · 8 tutup · 9 bersih · abh Hawk baru (TF M1) · abhe Hawk TF harga e (mis. 3293) · abhec BUY/SELL market (mis. 32933 / 32934) · 9999 rem · 0 kosongkan</div></div>';
+  if (!lihat) h += kartuLaporan(a, c, mati);
   if (!c.hawk.length) h += '<div class="card muted">Belum ada Hawk di ' + esc(c.sym) + "." + (lihat ? "" : " Buat lewat TP LS Kendali (mis. 327) lalu tekan OK di sebelahnya, atau pakai Diversity.") + "</div>";
   else if (lebar) h += '<div class="hawkgrid">' + c.hawk.map((x, i) => kartuHawk(a, c, i, true, salah, kunci, mati)).join("") + "</div>" + (lihat ? "" : '<div class="card">' + BANTUAN + "</div>");
   else h += kartuHawk(a, c, Math.min(pilihHawk[kTP] || 0, c.hawk.length - 1), false, salah, kunci, mati);
@@ -752,6 +767,10 @@ function pasang() {
     kirim(p.baris, p.ringkas, "Kirim TP LS Kendali?", salah, "Isi TP baru dulu.", () => { delete tpBaru[kTP]; });
   };
   const ok = document.getElementById("ok");
+  const jenisLap = document.getElementById("jenislap"), okLap = document.getElementById("oklap");
+  if (jenisLap) jenisLap.onchange = () => { pilihLaporan = +jenisLap.value; };
+  if (okLap) okLap.onclick = () => kirim(["@" + a.login + " " + c.sym + " 100 laporan " + pilihLaporan],
+    [a.login + " " + c.sym + ": laporan PDF " + NAMA_LAPORAN[pilihLaporan] + " (dikirim bot ke grup laporan)"], "Buat laporan PDF?");
   if (ok) ok.onclick = () => {
     const p = perintahGlobal();
     kirim(p.baris, p.ringkas, glob.semua ? "Atur jatah SEMUA akun?" : "Atur jatah akun ini?", p.salah, "Tidak ada Hawk yang perlu dibuat/diubah, atau EA belum mendukung jatah.", () => { glob.dirty=false; });
@@ -991,10 +1010,9 @@ function gantiBalon(on) {
 
 function hentikanBalon() { cancelAnimationFrame(animBalon); animBalon = 0; balon = {}; sembunyiTip(); }
 
-// Garis air balon: "fl" = floating (equity − balance sekarang), "awal" = sejak awal (equity − modal bersih deposit − withdraw, sejak EA V-81226).
-const SIMPAN_GARIS = "hawkDashGaris";
-let garisAir = "fl";
-try { if (localStorage.getItem(SIMPAN_GARIS) === "awal") garisAir = "awal"; } catch (e) {}
+// Garis air balon = modal masuk (deposit − withdraw, EA V-81226+): posisi balon = sejak awal (equity − modal). Floating posisi terbuka = batang di
+// samping balon (hijau naik = untung, merah turun = rugi; panjang sebanding USD dibanding floating terbesar di layar).
+const garisAir = "awal";
 // PnL akun menurut garis air terpilih, mata uang akun (USC untuk akun cent); null = modal belum diketahui (EA lama).
 const pnlBalon = (a, garis = garisAir) => garis === "awal" ? (a.modal === null || a.modal === undefined ? null : a.eq - a.modal) : a.fl;
 const satuanAkun = a => (akunSen(a) ? "USC" : String(a.cur || "USD").toUpperCase());
@@ -1010,16 +1028,14 @@ function kepalaBalon(peta) {
     bal += balanceUSD(a); fl += floatingUSD(a); if (akunSen(a)) sen++;
     const v = pnlBalon(a, "awal"); if (v !== null) { awal += akunSen(a) ? v / 100 : v; tahu++; }
   }
-  const ket = '<div class="ketvps" style="display:block">Setiap kotak = satu VPS · garis air = '
-    + (garisAir === "awal" ? "<b>modal masuk</b> (deposit − withdraw): balon di atas = akun untung sejak awal, di bawah = rugi sejak awal"
-                          : "<b>floating 0</b> (balance sekarang): balon di atas = posisi terbuka sedang untung, di bawah = rugi")
-    + " · makin jauh = makin besar USD · besar balon = balance" + (garisAir === "awal" && tahu < D.akun.length ? " · \"modal ?\" = EA belum V-81226" : "") + ".</div>";
+  const ket = '<div class="ketvps" style="display:block">Setiap kotak = satu VPS · garis air = <b>modal masuk</b> (deposit − withdraw): balon di atas = akun untung sejak awal, '
+    + 'di bawah = rugi sejak awal, makin jauh = makin besar USD · batang di samping balon = floating: <b class="pos">hijau naik</b> = sedang untung, '
+    + '<b class="neg">merah turun</b> = sedang rugi, makin panjang = makin besar · besar balon = balance' + (tahu < D.akun.length ? ' · "modal ?" = EA belum V-81226' : "") + ".</div>";
   return '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg()) + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
        + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>"
        + (tahu ? '<span>Sejak awal <b class="' + (awal >= 0 ? "pos" : "neg") + '">' + tanda(awal) + "</b>" + (tahu < D.akun.length ? " (" + tahu + "/" + D.akun.length + " akun)" : "") + "</span>" : "")
        + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
-       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kegaris">Garis air: ' + (garisAir === "awal" ? "Sejak awal" : "Floating") + " &#x21C4;</button>"
-       + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button>'
+       + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button>'
        + (WEB ? '<button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb() : tombolPenuh() + "</div>");
 }
 
@@ -1037,11 +1053,6 @@ function tampilBalon() {
   kepala.innerHTML = kepalaBalon(peta);
   pasangKeluar();
   document.getElementById("kedetail").onclick = () => gantiBalon(false);
-  document.getElementById("kegaris").onclick = () => {
-    garisAir = garisAir === "awal" ? "fl" : "awal";
-    try { localStorage.setItem(SIMPAN_GARIS, garisAir); } catch (e) {}
-    titikBalon = null; tampilBalon();
-  };
   const W = langit.clientWidth, H = langit.clientHeight, ada = new Set();
   D.akun.forEach((a, i) => {
     ada.add(a.login);
@@ -1049,7 +1060,7 @@ function tampilBalon() {
     if (!b) {
       const el = document.createElement("div");
       el.className = "balon";
-      el.innerHTML = '<span class="kulit"></span><span class="vp"></span><span class="nm"></span><span class="bl"></span><span class="fl"></span><span class="tali"></span>';
+      el.innerHTML = '<span class="kulit"></span><span class="vp"></span><span class="nm"></span><span class="bl"></span><span class="fl"></span><span class="tali"></span><span class="batang"></span>';
       el.onclick = () => { sembunyiTip(); pilihAkun = D.akun.findIndex(x => x.login === b.login); gantiBalon(false); };
       el.onpointerenter = el.onpointermove = e => { if (e.pointerType === "mouse") tampilTip(b.login, e.clientX, e.clientY); };
       el.onpointerleave = sembunyiTip;
@@ -1074,9 +1085,19 @@ function tampilBalon() {
     b.pct = v === null || Math.abs(v) < 0.005 ? 0 : akunSen(a) ? v / 100 : v;
     b.teksFl = teksPnl(a);
     b.el.querySelector(".fl").textContent = b.teksFl;
+    b.flUSD = floatingUSD(a);
     b.bal = Math.max(0, balanceUSD(a));
   });
   for (const k of Object.keys(balon)) if (!ada.has(k)) { balon[k].el.remove(); delete balon[k]; }
+  // Batang floating: separuh tinggi badan balon = floating terbesar di layar; nol = tanpa batang, kecil tetap terlihat (minimal 8%).
+  const flMaks = Math.max(0.01, ...Object.values(balon).map(x => Math.abs(x.flUSD || 0)));
+  for (const x of Object.values(balon)) {
+    const v = x.flUSD || 0, k = Math.abs(v) < 0.005 ? 0 : Math.max(0.08, Math.abs(v) / flMaks), s = x.el.querySelector(".batang");
+    s.style.display = k ? "" : "none";
+    s.style.height = (k * 43) + "%";
+    s.style.top = v > 0 ? (50 - k * 43) + "%" : "50%";
+    s.style.background = v > 0 ? "var(--green)" : "var(--red)";
+  }
   ukurBalon();
   if (tipAktif) tampilTip(tipAktif.login, tipAktif.x, tipAktif.y);
   langit.onpointerleave = sembunyiTip;
