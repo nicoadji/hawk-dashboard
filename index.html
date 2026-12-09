@@ -196,13 +196,242 @@ const kodeVersi = v => { const m = /^V-(\d{1,2})(\d{2})(\d{2})([a-z]?)$/.exec(St
 const dukungLaporan = c => !!c && kodeVersi(c.versi) >= 26120802;
 const NAMA_LAPORAN = ["", "Hari ini", "Minggu ini (Senin–Sabtu)", "Bulan ini (tgl 1–akhir)"];
 let pilihLaporan = 1;
+// Sejak EA V-91226a: "laporan 11-13" = periode yang sama hanya untuk dashboard; EA menitipkan data laporan (baris L) di data dashboard, halaman
+// menampilkannya di layar atau membuat PDF sendiri (simpan / bagikan). Hanya dashboard web / tombol menu Dashboard (WEB): Mini App tombol /dash
+// menutup halaman saat mengirim perintah.
+const dukungLapLayar = c => !!c && kodeVersi(c.versi) >= 26120901;
+const TUJUAN_LAP = { layar: "Tampil di layar", simpan: "Simpan PDF", bagikan: "Bagikan PDF (WhatsApp, Telegram, ...)", grup: "Kirim ke grup laporan Telegram" };
+let tujuanLap = "layar", tungguLap = null;
 function kartuLaporan(a, c, mati) {
-  const bisa = dukungLaporan(c), m = mati || (bisa ? "" : " disabled");
-  return '<div class="card"><div class="row-tp"><span>&#x1F4C4; Laporan PDF</span><select id="jenislap"' + m + ">"
+  const bisa = dukungLaporan(c), layar = WEB && dukungLapLayar(c), m = mati || (bisa ? "" : " disabled");
+  const tujuan = layar ? tujuanLap : "grup", tunggu = tungguLap && tungguLap.login === a.login;
+  return '<div class="card"><div class="row-tp"><span>&#x1F4C4; Laporan</span><select id="jenislap"' + m + ">"
     + [1, 2, 3].map(v => '<option value="' + v + '"' + (v === pilihLaporan ? " selected" : "") + ">" + NAMA_LAPORAN[v] + "</option>").join("")
-    + '</select><button id="oklap"' + m + ">Buat PDF</button></div>"
-    + '<div class="muted" style="margin-top:4px">' + (bisa ? "Putaran yang selesai (L1 sampai semua posisi magic itu tertutup) dan PnL-nya, akun " + esc(a.login)
-      + " saja. PDF dikirim bot ke grup laporan." : "EA akun ini belum mendukung laporan PDF (perlu V-81226b).") + "</div></div>";
+    + '</select><select id="tujuanlap"' + m + ">" + Object.entries(TUJUAN_LAP).filter(([k]) => layar || k === "grup")
+      .map(([k, n]) => '<option value="' + k + '"' + (k === tujuan ? " selected" : "") + ">" + n + "</option>").join("")
+    + '</select><button id="oklap"' + m + ">OK</button></div>"
+    + '<div class="muted" style="margin-top:4px">' + (tunggu ? '<b class="pos">Menunggu EA menyiapkan laporan (biasanya &lt; 30 detik)...</b>'
+      : bisa ? "Putaran yang selesai (L1 sampai semua posisi magic itu tertutup) dan PnL-nya, akun " + esc(a.login) + " saja."
+        + (layar ? "" : WEB ? " Tampil di layar / simpan / bagikan perlu EA V-91226a." : " Tampil di layar / simpan / bagikan: buka lewat tombol menu Dashboard bot.")
+      : "EA akun ini belum mendukung laporan (perlu V-81226b).") + "</div></div>";
+}
+
+// Laporan siap (baris L lebih baru dari saat diminta): tampil di layar dengan tombol simpan / bagikan PDF. Dicek tiap data web baru (ambilWeb).
+function cekLaporan() {
+  if (!tungguLap || !D) return;
+  const a = D.akun.find(x => x.login === tungguLap.login), l = a && a.lap;
+  if (l && l.t > tungguLap.lama && l.jenis === tungguLap.jenis) { const t = tungguLap; tungguLap = null; bukaLaporan(l, t.tujuan); return; }
+  if (Date.now() > tungguLap.batas) {
+    tungguLap = null;
+    alertTg("Laporan belum datang dari EA dalam 2,5 menit. Pastikan EA akun ini V-91226a dan VPS-nya online, lalu coba lagi.");
+  }
+}
+
+// Laporan putaran: urai data L dan buat PDF di browser (kode sama persis dengan Relay\src\laporan.js; nama dibungkus supaya tidak bentrok).
+const LapPdf = (() => {
+// LAPORAN-PDF-AWAL (sama persis dengan Relay\src\laporan.js; dicek Tests\dashboard-tests.mjs)
+const JUDUL = { 1: 'Laporan hari ini', 2: 'Laporan minggu ini (Senin - Sabtu)', 3: 'Laporan bulan ini' };
+
+function uraiLaporanPdf(isi) {
+  const lap = { jenis: 0, login: '', nama: '', cur: '', dari: '', sampai: '', vps: '', dibuat: '', broker: '', c: [], g: [], d: [] };
+  for (const b of String(isi).split('\n')) {
+    const f = b.split('|');
+    if (f[0] === 'R1' && f.length >= 10)
+      Object.assign(lap, { jenis: Number(f[1]), login: f[2], nama: f[3], cur: f[4], dari: f[5], sampai: f[6], vps: f[7], dibuat: f[8], broker: f[9] });
+    else if (f[0] === 'C' && f.length >= 8) lap.c.push({ kunci: f[1], tipe: f[2], buka: f[3], tutup: f[4], lvl: f[5], lot: f[6], pnl: Number(f[7]) });
+    else if (f[0] === 'G' && f.length >= 7) lap.g.push({ kunci: f[1], tipe: f[2], n: Number(f[3]), lvl: f[4], lot: f[5], pnl: Number(f[6]) });
+    else if (f[0] === 'D' && f.length >= 4) lap.d.push({ tgl: f[1], n: Number(f[2]), pnl: Number(f[3]) });
+  }
+  if (!(lap.jenis >= 1 && lap.jenis <= 3)) return null;
+  return lap;
+}
+
+// Lebar Helvetica (per 1000) untuk rata kanan angka; huruf lain kira-kira 556.
+const LEBAR = { ' ': 278, '.': 278, ',': 278, '-': 333, '+': 584, ':': 278, '(': 333, ')': 333, '/': 278, i: 222, l: 222, I: 278, t: 278, f: 278, r: 333, j: 222 };
+const lebarTeks = (s, ukuran) => [...s].reduce((a, c) => a + (LEBAR[c] ?? 556), 0) * ukuran / 1000;
+// Huruf di luar ASCII cetak dibuang (font standar WinAnsi), lalu karakter khusus PDF di-escape.
+const bersih = s => String(s ?? '').replace(/[^\x20-\x7e]/g, '?');
+const strPdf = s => '(' + bersih(s).replace(/[\\()]/g, m => '\\' + m) + ')';
+
+const uang = (x, cur) => (x > 0 ? '+' : x < 0 ? '-' : '') + Math.abs(x).toFixed(2) + (cur ? ' ' + cur : '');
+const tglId = s => { const m = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(s); return m ? `${m[3]}-${m[2]}-${m[1]}` : s; };
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const namaHari = s => { const m = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(s); return m ? HARI[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] : ''; };
+// Kode tipe EA (F1, H2, S3, M0) -> nama lengkap, sama dengan namaTipe dashboard.
+const namaTipe = t => { const n = { F: 'Farmer', H: 'Hunter', S: 'Soldier', M: 'Manual' }[String(t).charAt(0)]; return n && /^[FHSM]\d$/.test(t) ? n + t.charAt(1) : t; };
+
+class Halaman {
+  constructor() { this.hal = []; this.baru(); }
+  baru() { this.isi = []; this.hal.push(this.isi); this.y = 790; }
+  teks(x, y, s, ukuran = 10, tebal = false, warna = null, kanan = false) {
+    const xx = kanan ? x - lebarTeks(bersih(s), ukuran) : x;
+    if (warna) this.isi.push(`${warna.join(' ')} rg`);
+    this.isi.push(`BT /${tebal ? 'F2' : 'F1'} ${ukuran} Tf ${xx.toFixed(2)} ${y.toFixed(2)} Td ${strPdf(s)} Tj ET`);
+    if (warna) this.isi.push('0 0 0 rg');
+  }
+  kotak(x, y, l, t, warna) { this.isi.push(`${warna.join(' ')} rg ${x} ${y} ${l} ${t} re f 0 0 0 rg`); }
+  garis(x1, y1, x2, y2) { this.isi.push(`0.6 0.6 0.6 RG 0.5 w ${x1} ${y1} m ${x2} ${y2} l S`); }
+  perlu(tinggi) { if (this.y - tinggi < 60) this.baru(); }
+}
+
+const HIJAU = [0.05, 0.5, 0.15], MERAH = [0.8, 0.1, 0.1];
+const warnaUang = x => (x > 0 ? HIJAU : x < 0 ? MERAH : null);
+
+// kolom: [{ judul, x, kanan }], baris: array sel (teks atau { s, warna }).
+function tabel(h, judul, kolom, baris) {
+  h.perlu(60);
+  h.teks(40, h.y, judul, 12, true);
+  h.y -= 20;
+  const kepala = () => {
+    h.kotak(36, h.y - 5, 523, 17, [0.85, 0.89, 0.95]);
+    for (const k of kolom) h.teks(k.x, h.y, k.judul, 9, true, null, k.kanan);
+    h.y -= 17;
+  };
+  kepala();
+  if (!baris.length) { h.teks(40, h.y, 'Tidak ada putaran yang selesai pada periode ini.', 9); h.y -= 16; }
+  baris.forEach((b, i) => {
+    if (h.y < 60) { h.baru(); kepala(); }
+    if (i % 2) h.kotak(36, h.y - 4, 523, 15, [0.96, 0.96, 0.96]);
+    b.forEach((sel, j) => {
+      const s = typeof sel === 'object' ? sel.s : String(sel);
+      h.teks(kolom[j].x, h.y, s, 9, typeof sel === 'object' && sel.tebal, typeof sel === 'object' ? sel.warna : null, kolom[j].kanan);
+    });
+    h.y -= 15;
+  });
+  h.y -= 14;
+}
+
+function buatPdf(lap) {
+  const h = new Halaman(), cur = bersih(lap.cur);
+  const total = lap.g.reduce((a, g) => a + g.pnl, 0), nPutaran = lap.g.reduce((a, g) => a + g.n, 0);
+  const menang = lap.c.length ? lap.c.filter(c => c.pnl > 0).length : null;
+  h.teks(40, h.y, 'hawk - ' + JUDUL[lap.jenis], 18, true);
+  h.y -= 26;
+  const info = [
+    ['Akun', `${lap.login} - ${lap.nama}`],
+    ['Broker', lap.broker],
+    ['VPS', lap.vps],
+    ['Periode', lap.dari === lap.sampai ? `${namaHari(lap.dari)} ${tglId(lap.dari)}` : `${namaHari(lap.dari)} ${tglId(lap.dari)} s/d ${namaHari(lap.sampai)} ${tglId(lap.sampai)}`],
+    ['Dibuat', `${lap.dibuat.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$3-$2-$1')} WIB`],
+  ];
+  for (const [k, v] of info) { h.teks(40, h.y, k, 10, true); h.teks(110, h.y, ': ' + v, 10); h.y -= 15; }
+  h.y -= 6;
+  h.kotak(36, h.y - 30, 523, 42, total > 0 ? [0.88, 0.96, 0.89] : total < 0 ? [0.98, 0.89, 0.89] : [0.94, 0.94, 0.94]);
+  h.teks(48, h.y - 4, 'Putaran selesai', 10, true);
+  h.teks(48, h.y - 20, String(nPutaran) + (menang !== null && nPutaran ? `  (profit ${menang}, rugi ${nPutaran - menang})` : ''), 12);
+  h.teks(330, h.y - 4, 'Total PnL', 10, true);
+  h.teks(330, h.y - 22, uang(total, cur), 16, true, warnaUang(total));
+  h.y -= 58;
+  h.teks(40, h.y, '1 putaran = satu magic dari L1 terbuka sampai semua posisinya tertutup. PnL = profit + swap + komisi.', 8, false, [0.4, 0.4, 0.4]);
+  h.y -= 22;
+
+  const kolG = [{ judul: 'Magic', x: 40 }, { judul: 'Tipe', x: 120 }, { judul: 'Putaran', x: 270, kanan: true }, { judul: 'Maks L', x: 340, kanan: true },
+    { judul: 'Total lot', x: 420, kanan: true }, { judul: `PnL (${cur})`, x: 550, kanan: true }];
+  tabel(h, 'Ringkasan per magic', kolG, lap.g.map(g => [g.kunci, namaTipe(g.tipe), g.n, g.lvl, g.lot, { s: uang(g.pnl), warna: warnaUang(g.pnl), tebal: true }]));
+
+  if (lap.jenis > 1) {
+    const kolD = [{ judul: 'Hari', x: 40 }, { judul: 'Tanggal', x: 120 }, { judul: 'Putaran', x: 300, kanan: true }, { judul: `PnL (${cur})`, x: 550, kanan: true }];
+    tabel(h, 'Per hari', kolD, lap.d.map(d => [namaHari(d.tgl), tglId(d.tgl), d.n, { s: uang(d.pnl), warna: warnaUang(d.pnl), tebal: true }]));
+  } else if (lap.c.length || nPutaran === 0) {
+    const kolC = [{ judul: 'No', x: 52, kanan: true }, { judul: 'Magic', x: 62 }, { judul: 'Tipe', x: 120 }, { judul: 'Buka', x: 250 }, { judul: 'Tutup', x: 300 },
+      { judul: 'Maks L', x: 390, kanan: true }, { judul: 'Lot', x: 450, kanan: true }, { judul: `PnL (${cur})`, x: 550, kanan: true }];
+    tabel(h, 'Rincian putaran', kolC, lap.c.map((c, i) => [i + 1, c.kunci, namaTipe(c.tipe), c.buka, c.tutup, c.lvl, c.lot, { s: uang(c.pnl), warna: warnaUang(c.pnl), tebal: true }]));
+  } else {
+    h.teks(40, h.y, 'Rincian per putaran tidak dicantumkan karena jumlahnya terlalu banyak.', 9);
+    h.y -= 16;
+  }
+  return susunPdf(h.hal);
+}
+
+function susunPdf(halaman) {
+  const n = halaman.length, obj = [];
+  // 1 katalog, 2 daftar halaman, 3-4 font, lalu tiap halaman: objek halaman + isi.
+  obj[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  obj[2] = `<< /Type /Pages /Kids [${halaman.map((_, i) => `${5 + 2 * i} 0 R`).join(' ')}] /Count ${n} >>`;
+  obj[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  obj[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  halaman.forEach((isi, i) => {
+    const s = isi.concat([`BT /F1 8 Tf 0.5 0.5 0.5 rg 500 30 Td (Hal ${i + 1} / ${n}) Tj ET`]).join('\n');
+    obj[5 + 2 * i] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + 2 * i} 0 R >>`;
+    obj[6 + 2 * i] = `<< /Length ${s.length} >>\nstream\n${s}\nendstream`;
+  });
+  let pdf = '%PDF-1.4\n';
+  const pos = [];
+  for (let i = 1; i < obj.length; i++) { pos[i] = pdf.length; pdf += `${i} 0 obj\n${obj[i]}\nendobj\n`; }
+  const xref = pdf.length;
+  pdf += `xref\n0 ${obj.length}\n0000000000 65535 f \n` + pos.slice(1).map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('');
+  pdf += `trailer\n<< /Size ${obj.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
+}
+// LAPORAN-PDF-AKHIR
+  return { uraiLaporanPdf, buatPdf, namaHari, tglId, namaTipe, uang, JUDUL };
+})();
+
+async function bukaLaporan(l, tujuan) {
+  let lap = null;
+  try { lap = LapPdf.uraiLaporanPdf(new TextDecoder("utf-8").decode(await bukaZlib(b64url(l.dz)))); } catch (e) {}
+  if (!lap) { alertTg("Data laporan rusak; minta laporan lagi."); return; }
+  const berkas = "laporan-" + ["", "hari", "minggu", "bulan"][lap.jenis] + "-" + lap.login + "-" + lap.dari.replace(/\./g, "") + ".pdf";
+  const urlPdf = DAPUR_URL.relay + "/p1/" + berkas + "?k=" + l.k + "&t=" + l.t + "&d=" + l.dz + "&h=" + l.h;
+  const judul = LapPdf.JUDUL[lap.jenis] + " " + lap.login + (lap.nama ? " " + lap.nama : "");
+  const total = lap.g.reduce((s, g) => s + g.pnl, 0), nPut = lap.g.reduce((s, g) => s + g.n, 0);
+  const menang = lap.c.length ? lap.c.filter(x => x.pnl > 0).length : null;
+  const warna = x => (x > 0 ? "var(--green)" : x < 0 ? "var(--red)" : "inherit");
+  const sel = x => '<td style="text-align:right;font-weight:600;color:' + warna(x) + '">' + esc(LapPdf.uang(x)) + "</td>";
+  const tabelLap = (judulT, kepala, baris) => '<div class="card"><b>' + judulT + '</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px">'
+    + "<tr>" + kepala.map(k => '<th style="text-align:' + (k.k ? "right" : "left") + ';color:var(--hint);font-weight:500;padding:3px 4px">' + k.j + "</th>").join("") + "</tr>"
+    + (baris.length ? baris.join("") : '<tr><td colspan="' + kepala.length + '" class="muted">Tidak ada putaran yang selesai pada periode ini.</td></tr>') + "</table></div></div>";
+  const td = (s, kanan) => '<td style="padding:3px 4px;' + (kanan ? "text-align:right" : "") + '">' + esc(s) + "</td>";
+  const cur = esc(lap.cur);
+  let isi = tabelLap("Ringkasan per magic", [{ j: "Magic" }, { j: "Tipe" }, { j: "Putaran", k: 1 }, { j: "Maks L", k: 1 }, { j: "Lot", k: 1 }, { j: "PnL (" + cur + ")", k: 1 }],
+    lap.g.map(g => "<tr>" + td(g.kunci) + td(LapPdf.namaTipe(g.tipe)) + td(g.n, 1) + td(g.lvl, 1) + td(g.lot, 1) + sel(g.pnl) + "</tr>"));
+  if (lap.jenis > 1) isi += tabelLap("Per hari", [{ j: "Hari" }, { j: "Tanggal" }, { j: "Putaran", k: 1 }, { j: "PnL (" + cur + ")", k: 1 }],
+    lap.d.map(d => "<tr>" + td(LapPdf.namaHari(d.tgl)) + td(LapPdf.tglId(d.tgl)) + td(d.n, 1) + sel(d.pnl) + "</tr>"));
+  else if (lap.c.length || !nPut) isi += tabelLap("Rincian putaran", [{ j: "No", k: 1 }, { j: "Magic" }, { j: "Tipe" }, { j: "Buka" }, { j: "Tutup" }, { j: "Maks L", k: 1 }, { j: "Lot", k: 1 }, { j: "PnL", k: 1 }],
+    lap.c.map((x, i) => "<tr>" + td(i + 1, 1) + td(x.kunci) + td(LapPdf.namaTipe(x.tipe)) + td(x.buka) + td(x.tutup) + td(x.lvl, 1) + td(x.lot, 1) + sel(x.pnl) + "</tr>"));
+  else isi += '<div class="card muted">Rincian per putaran tidak dicantumkan karena jumlahnya terlalu banyak.</div>';
+  const periode = lap.dari === lap.sampai ? LapPdf.namaHari(lap.dari) + " " + LapPdf.tglId(lap.dari)
+    : LapPdf.namaHari(lap.dari) + " " + LapPdf.tglId(lap.dari) + " s/d " + LapPdf.namaHari(lap.sampai) + " " + LapPdf.tglId(lap.sampai);
+  const pesan = { simpan: "Laporan siap. Tekan Simpan PDF.", bagikan: "Laporan siap. Tekan Bagikan PDF lalu pilih WhatsApp / Telegram." }[tujuan] || "";
+  const lama = document.getElementById("laplayar");
+  if (lama) lama.remove();
+  const w = document.createElement("div");
+  w.id = "laplayar";
+  w.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow-y:auto;padding:calc(10px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)) 10px 20px";
+  w.innerHTML = '<div style="max-width:720px;margin:0 auto"><div class="row-tp"><b style="flex:1 1 auto;font-size:17px">&#x1F4C4; ' + esc(LapPdf.JUDUL[lap.jenis]) + "</b>"
+    + '<button class="ghost kecil" id="laptutup">Tutup</button></div>'
+    + '<div class="muted" style="margin:4px 0 8px">' + esc(lap.login + " " + lap.nama) + " &middot; " + esc(lap.broker) + " &middot; VPS " + esc(lap.vps)
+    + "<br>Periode " + esc(periode) + " &middot; dibuat " + esc(lap.dibuat.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, "$3-$2-$1")) + " WIB</div>"
+    + '<div class="card"><div class="row-tp"><div style="flex:1 1 auto"><div class="muted">Putaran selesai</div><b style="font-size:18px">' + nPut + "</b>"
+    + (menang !== null && nPut ? ' <span class="muted">(profit ' + menang + ", rugi " + (nPut - menang) + ")</span>" : "") + "</div>"
+    + '<div style="text-align:right"><div class="muted">Total PnL</div><b style="font-size:20px;color:' + warna(total) + '">' + esc(LapPdf.uang(total, lap.cur)) + "</b></div></div></div>"
+    + isi
+    + '<div class="card"><div class="row-tp" style="flex-wrap:wrap;gap:8px"><button id="lapsimpan">Simpan PDF</button><button id="lapbagikan">Bagikan PDF</button></div>'
+    + '<div class="muted" style="margin-top:6px">' + (pesan ? "<b>" + pesan + "</b> " : "") + "Simpan = file PDF ke folder Download (atau lokasi pilihan browser). "
+    + "Bagikan = menu bagikan HP (WhatsApp, Telegram, email, ...). Atau kirim tautan PDF: "
+    + '<a href="#" id="lapwa">WhatsApp</a> &middot; <a href="#" id="laptg">Telegram</a> (tautan berlaku 3 hari).</div><div id="lappesan" class="muted"></div></div></div>';
+  document.body.appendChild(w);
+  const kabar = m => { document.getElementById("lappesan").innerHTML = "<b>" + esc(m) + "</b>"; };
+  document.getElementById("laptutup").onclick = () => w.remove();
+  document.getElementById("lapsimpan").onclick = () => {
+    if (diTelegram() && tg.isVersionAtLeast("8.0") && tg.downloadFile) { try { tg.downloadFile({ url: urlPdf, file_name: berkas }); return; } catch (e) {} }
+    const u = URL.createObjectURL(new Blob([LapPdf.buatPdf(lap)], { type: "application/pdf" }));
+    const x = document.createElement("a");
+    x.href = u; x.download = berkas;
+    document.body.appendChild(x); x.click(); x.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    kabar("PDF disimpan: " + berkas);
+  };
+  const tautan = (alamat) => { if (diTelegram() && /^https:\/\/t\.me\//.test(alamat) && tg.openTelegramLink) tg.openTelegramLink(alamat); else window.open(alamat, "_blank"); };
+  document.getElementById("lapwa").onclick = e => { e.preventDefault(); tautan("https://wa.me/?text=" + encodeURIComponent(judul + "\n" + urlPdf)); };
+  document.getElementById("laptg").onclick = e => { e.preventDefault(); tautan("https://t.me/share/url?url=" + encodeURIComponent(urlPdf) + "&text=" + encodeURIComponent(judul)); };
+  document.getElementById("lapbagikan").onclick = async () => {
+    const f = new File([LapPdf.buatPdf(lap)], berkas, { type: "application/pdf" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: judul }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    kabar("Perangkat / aplikasi ini tidak bisa membagikan file langsung. Pakai tautan WhatsApp / Telegram di atas, atau Simpan PDF lalu kirim dari folder Download.");
+  };
 }
 function muatJatah() {
   const a = akunIni(), c = chartIni(a);
@@ -325,6 +554,9 @@ function urai(teks) {
       const v = versiPendek(f[5]);
       if (v && akun[f[1]].versi.indexOf(v) < 0) akun[f[1]].versi.push(v);
       if (!akun[f[1]].chart.some(x => x.sym === f[2])) akun[f[1]].chart.push({ sym: f[2], digit: +f[3], tp: f[4], versi: v, hawk: [] });
+    } else if (f[0] === "L" && f.length >= 7 && akun[f[1]]) {
+      // Data laporan terakhir akun (EA V-91226a): sama dengan URL PDF relay /p1 (k, t, d, h).
+      if (!akun[f[1]].lap || +f[3] > akun[f[1]].lap.t) akun[f[1]].lap = { jenis: +f[2], t: +f[3], k: f[4], dz: f[5], h: f[6] };
     } else if (f[0] === "W" && f.length >= 32 && akun[f[1]]) {
       let c = akun[f[1]].chart.find(x => x.sym === f[2]);
       if (!c) { c = { sym: f[2], digit: 5, tp: "0", versi: "", hawk: [] }; akun[f[1]].chart.push(c); }
@@ -771,9 +1003,20 @@ function pasang() {
   };
   const ok = document.getElementById("ok");
   const jenisLap = document.getElementById("jenislap"), okLap = document.getElementById("oklap");
+  const tujuanSel = document.getElementById("tujuanlap");
   if (jenisLap) jenisLap.onchange = () => { pilihLaporan = +jenisLap.value; };
-  if (okLap) okLap.onclick = () => kirim(["@" + a.login + " " + c.sym + " 100 laporan " + pilihLaporan],
-    [a.login + " " + c.sym + ": laporan PDF " + NAMA_LAPORAN[pilihLaporan] + " (dikirim bot ke grup laporan)"], "Buat laporan PDF?");
+  if (tujuanSel) tujuanSel.onchange = () => { tujuanLap = tujuanSel.value; };
+  if (okLap) okLap.onclick = () => {
+    const tujuan = tujuanSel ? tujuanSel.value : "grup";
+    if (tujuan === "grup") {
+      kirim(["@" + a.login + " " + c.sym + " 100 laporan " + pilihLaporan],
+        [a.login + " " + c.sym + ": laporan PDF " + NAMA_LAPORAN[pilihLaporan] + " (dikirim bot ke grup laporan)"], "Buat laporan PDF?");
+      return;
+    }
+    const tunggu = { login: a.login, jenis: pilihLaporan, tujuan, lama: a.lap ? a.lap.t : 0, batas: Date.now() + 150000 };
+    kirim(["@" + a.login + " " + c.sym + " 100 laporan " + (10 + pilihLaporan)],
+      [a.login + " " + c.sym + ": laporan " + NAMA_LAPORAN[pilihLaporan] + " (" + TUJUAN_LAP[tujuan] + ")"], "Buat laporan?", null, null, () => { tungguLap = tunggu; });
+  };
   if (ok) ok.onclick = () => {
     const p = perintahGlobal();
     kirim(p.baris, p.ringkas, glob.semua ? "Atur jatah SEMUA akun?" : "Atur jatah akun ini?", p.salah, "Tidak ada Hawk yang perlu dibuat/diubah, atau EA belum mendukung jatah.", () => { glob.dirty=false; });
@@ -1320,6 +1563,7 @@ async function ambilWeb() {
     pasangKeluar();
   } else gambarWeb();
   jadwalWeb();
+  cekLaporan();
 }
 
 document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (document.hidden) clearTimeout(jedaWeb); else ambilWeb(); } });
