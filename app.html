@@ -616,7 +616,7 @@ async function detailAkun(login) {
   document.querySelectorAll("#rentang button").forEach(b => b.onclick = () => { rentang = +b.dataset.jam; laci.remove(); detailAkun(login); });
   try {
     const j = await api("/api/riwayat?login=" + encodeURIComponent(login) + "&jam=" + rentang);
-    $("grafik").innerHTML = j.titik.length < 2 ? '<p class="muted">Riwayat belum cukup (dicatat tiap menit sejak akun ini mengirim data ke server).</p>'
+    $("grafik").innerHTML = j.titik.length < 2 ? '<p class="muted">Riwayat belum cukup (dicatat sejak akun ini mengirim data: server tiap menit, Cloudflare tiap 5 menit / per jam).</p>'
       : '<div class="legenda"><span style="--w:var(--btn)">Equity</span><span style="--w:var(--edit)">Balance</span></div>' + grafik(j.titik, [[2, "var(--btn)"], [1, "var(--edit)"]], false)
       + '<div class="legenda" style="margin-top:10px"><span style="--w:var(--green)">Floating</span></div>' + grafik(j.titik, [[3, "var(--green)"]], true);
   } catch (e) { if (e.message !== "login") $("grafik").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; }
