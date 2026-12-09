@@ -101,14 +101,15 @@ const tanda = x => (x > 0 ? "+" : "") + uang(x);
 const jamWIB = (ts, tgl) => { const d = new Date((ts + 7 * 3600) * 1000), p = n => String(n).padStart(2, "0");
   return (tgl ? p(d.getUTCDate()) + "-" + p(d.getUTCMonth() + 1) + " " : "") + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
 const jamDetik = ts => jamWIB(ts) + ":" + String(new Date((ts + 7 * 3600) * 1000).getUTCSeconds()).padStart(2, "0");
-const tandaLive = () => '<span class="live">&#9679; live</span> diperbarui ' + jamDetik(R.kini) + " WIB · otomatis tiap 10 detik";
+const tandaLive = () => '<span class="live">&#9679; live</span> diperbarui ' + jamDetik(R.kini) + " WIB · otomatis tiap " + jedaMuat() / 1000 + " detik";
 const akunSen = a => /^(usc|euc|gbc|usdc?ent|cent)$/i.test(String(a.cur).trim()) || /cent/i.test(a.cur);
 const NAMA_PERAN = { admin: "Admin", operator: "Operator", penonton: "Penonton" };
 
 let saya = null, menu = "akun", R = null, jeda = 0, filter = { vps: "", cari: "", masalah: false }, rentang = 24;
 
 // Dua dapur yang sama-sama lengkap dan saling cadangan: server sendiri dan Cloudflare (relay, Relay\src\dapur.js). Semua pintu (server,
-// GitHub Pages, tombol menu Dashboard bot Telegram) memakai server dulu; server tidak menjawab dalam BATAS_MS = pindah ke Cloudflare, dan tiap
+// GitHub Pages, tombol menu Dashboard bot Telegram) memakai server dulu; server tidak menjawab dalam BATAS_MS = pindah ke Cloudflare (kecuali
+// perintah / perubahan yang mungkin sudah sampai: tidak dikirim ulang, lihat panggil), dan tiap
 // COBA_UTAMA_MS dicoba kembali ke server. Masuk = ke kedua dapur sekaligus (user dan sandi disinkronkan keduanya); token sesi
 // per dapur dikirim lewat header X-Hawk-Sesi ("hawkSesi.server" / "hawkSesi.relay"; Ingat saya = localStorage, selain itu sessionStorage yang
 // ikut ke halaman Kelola Hawk di tab yang sama, bersama "hawkDapur" = dapur yang sedang dipakai).
@@ -117,6 +118,8 @@ const NAMA_DAPUR = { server: "Server", relay: "Cloudflare" };
 const DI_SERVER = window.HAWK_DAPUR === "server";
 const URUTAN = ["server", "relay"];
 const BATAS_MS = 8000, COBA_UTAMA_MS = 60000;
+// Pembaruan otomatis Akun / Balon: tiap 10 detik di server, 20 detik di Cloudflare (hemat CPU Worker gratis selama server mati).
+const jedaMuat = () => (dapur === "relay" ? 20000 : 10000);
 const batasWaktu = ms => (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
 let cobaUtama = 0;
 const alamat = (d, path) => (d === "server" && DI_SERVER ? "" : DAPUR[d]) + path;
@@ -136,16 +139,21 @@ let dapur = URUTAN.find(tokenSesi) || URUTAN[0];
 function pakaiDapur(d) { dapur = d; try { sessionStorage.setItem("hawkDapur", d); } catch (e) {} }
 pakaiDapur(dapur);
 
-// Satu panggilan ke satu dapur. putus = dapur tidak terjangkau (jaringan, atau 5xx tanpa jawaban JSON: tunnel / Worker mati).
+// Satu panggilan ke satu dapur. putus = permintaan pasti tidak sampai / dapur tidak terjangkau (fetch gagal sebelum ada jawaban, atau 502/503/530
+// tanpa JSON dari tunnel / Worker mati): aman diulang di dapur lain. lambat = POST yang mungkin sudah sampai (batas waktu BATAS_MS, atau 5xx lain
+// tanpa JSON): TIDAK diulang di dapur lain, supaya perintah / darurat / perubahan user tidak jalan dua kali. GET (dan POST_BACA: POST yang
+// aman diulang, baca data / masuk) yang kena batas waktu = putus.
+const PUTUS_5XX = [502, 503, 530], POST_BACA = ["/api/d2", "/api/masuk"];
 async function panggil(d, path, body) {
-  const t = tokenSesi(d), kepala = t ? { "X-Hawk-Sesi": t } : {};
-  const opsi = body === undefined ? { cache: "no-store", headers: kepala }
+  const t = tokenSesi(d), kepala = t ? { "X-Hawk-Sesi": t } : {}, post = body !== undefined, ubah = post && !POST_BACA.includes(path);
+  const opsi = !post ? { cache: "no-store", headers: kepala }
     : { method: "POST", headers: Object.assign({ "X-Hawk": "1", "Content-Type": "application/json" }, kepala), body: JSON.stringify(body), cache: "no-store" };
   let r, j = null;
   opsi.signal = batasWaktu(BATAS_MS);
-  try { r = await fetch(alamat(d, path), opsi); } catch (e) { const x = new Error("putus"); x.putus = true; throw x; }
+  const gagal = lambat => { const x = new Error(lambat ? NAMA_DAPUR[d] + " lambat; cek Riwayat sebelum mengirim ulang." : "putus"); x[lambat ? "lambat" : "putus"] = true; return x; };
+  try { r = await fetch(alamat(d, path), opsi); } catch (e) { throw gagal(ubah && !!e && (e.name === "TimeoutError" || e.name === "AbortError")); }
   try { j = await r.json(); } catch (e) {}
-  if (!j && r.status >= 500) { const x = new Error("putus"); x.putus = true; throw x; }
+  if (!j && r.status >= 500) throw gagal(ubah && !PUTUS_5XX.includes(r.status));
   if (!r.ok) { const e = new Error((j && j.e) || "HTTP " + r.status); e.status = r.status; e.j = j || {}; throw e; }
   return j || {};
 }
@@ -162,7 +170,7 @@ async function api(path, body) {
     } catch (e) {
       if (e.putus) { putus = true; if (d === URUTAN[0]) cobaUtama = Date.now() + COBA_UTAMA_MS; continue; }
       if (e.status === 401) { simpanSesi(d, ""); continue; }
-      throw e;
+      throw e; // termasuk e.lambat: POST tidak dikirim ulang ke dapur lain
     }
   }
   saya = null;
@@ -183,6 +191,19 @@ async function masuk(nama, sandi, ingat) {
   const u = ok.j;
   delete u.token;
   return u;
+}
+// Sesudah sandi sendiri diganti: sesi di dapur lain gugur begitu sandi baru tersinkron ke sana, jadi masuk lagi ke dapur itu dengan sandi baru
+// (dicoba beberapa kali karena sinkron butuh beberapa detik) supaya cadangan tetap aktif. Ingat saya mengikuti sesi dapur yang sedang dipakai.
+async function masukCadangan(nama, sandi) {
+  const lain = URUTAN.find(d => d !== dapur);
+  let ingat = false;
+  try { ingat = !!localStorage.getItem(kunciSesi(dapur)) || (dapur === "server" && !!localStorage.getItem("hawkSesi")); } catch (e) {}
+  for (const tunda of [3000, 10000, 30000]) {
+    await new Promise(r => setTimeout(r, tunda));
+    try { const j = await panggil(lain, "/api/masuk", { nama, sandi, ingat }); simpanSesi(lain, j.token, ingat); return true; }
+    catch (e) { if (e.putus || (e.j && e.j.e === "kunci")) return false; }
+  }
+  return false;
 }
 function urlHawk() { return DI_SERVER ? "/hawk" : "./?app"; }
 
@@ -274,11 +295,11 @@ async function muatRingkas() {
 async function tampilAkun() {
   try { await muatRingkas(); } catch (e) { if (e.message !== "login") kerangka('<div class="card err">' + esc(e.message) + "</div>"); return; }
   gambarAkun();
-  jeda = setTimeout(() => { if (menu === "akun" && !document.hidden && !$("laci")) tampilAkun(); else jadwalUlang(); }, 10000);
+  jeda = setTimeout(() => { if (menu === "akun" && !document.hidden && !$("laci")) tampilAkun(); else jadwalUlang(); }, jedaMuat());
 }
 function jadwalUlang() {
   clearTimeout(jeda);
-  jeda = setTimeout(() => { const f = { akun: tampilAkun, balon: tampilBalon }[menu]; if (f && !document.hidden && !$("laci")) f(); else jadwalUlang(); }, 10000);
+  jeda = setTimeout(() => { const f = { akun: tampilAkun, balon: tampilBalon }[menu]; if (f && !document.hidden && !$("laci")) f(); else jadwalUlang(); }, jedaMuat());
 }
 function gambarAkun() {
   const vpsSemua = [...new Set(R.akun.map(a => a.vps))].sort();
@@ -391,7 +412,7 @@ function batangFloating(a, r) {
     + '" stroke="rgba(0,0,0,.35)" style="pointer-events:none"/>';
 }
 // Info detail akun di dekat kursor (mouse saja). Daftar Hawk per chart dari /api/d2 (data dashboard yang sama dengan halaman /hawk), dimuat saat
-// pertama kali mouse di atas balon dan disegarkan paling sering tiap 10 detik.
+// pertama kali mouse di atas balon dan disegarkan paling sering tiap jedaMuat (10 detik server, 20 detik Cloudflare).
 const tipHawk = { t: 0, muat: false, per: {} };
 async function bukaData(d) {
   const s = atob(d.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((d.length + 3) % 4)), b = new Uint8Array(s.length);
@@ -399,7 +420,7 @@ async function bukaData(d) {
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate"))).text();
 }
 async function muatTipHawk() {
-  if (tipHawk.muat || Date.now() - tipHawk.t < 10000 || typeof DecompressionStream === "undefined") return;
+  if (tipHawk.muat || Date.now() - tipHawk.t < jedaMuat() || typeof DecompressionStream === "undefined") return;
   tipHawk.muat = true;
   try {
     const j = await api("/api/d2", {}), per = {};
@@ -873,7 +894,12 @@ function tampilSaya() {
     + '<div class="card" style="max-width:420px"><button class="ghost" id="skeluar">Keluar dari perangkat ini</button></div>');
   $("sganti").onclick = async () => {
     if ($("sbaru").value !== $("sbaru2").value) { $("shasil").innerHTML = '<div class="err">Sandi baru tidak sama.</div>'; return; }
-    try { await api("/api/sandi", { lama: $("slama").value, baru: $("sbaru").value }); $("shasil").innerHTML = '<div class="ok">Sandi diganti.</div>'; }
+    const baru = $("sbaru").value;
+    try {
+      await api("/api/sandi", { lama: $("slama").value, baru });
+      $("shasil").innerHTML = '<div class="ok">Sandi diganti.</div>';
+      masukCadangan(saya.nama, baru);
+    }
     catch (e) { if (e.message !== "login") $("shasil").innerHTML = '<div class="err">' + esc({ sandi: "Sandi lama salah.", pendek: "Sandi baru minimal 10 karakter." }[e.message] || e.message) + "</div>"; }
   };
   $("skeluar").onclick = async () => {

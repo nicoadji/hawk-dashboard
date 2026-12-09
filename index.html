@@ -14,7 +14,8 @@
   ("@{akun} {simbol} ...") ke bot lewat Telegram.WebApp.sendData; EA menjalankannya seperti perintah channel.
   Tanpa fragmen = pindah ke app.html (dashboard lengkap di GitHub Pages, dapur utama Cloudflare dan cadangan server; juga tombol menu Dashboard bot
   Telegram). "?app" = halaman Kelola Hawk dari app.html: data /api/d2 dan perintah /api/d3 dapur yang dipakai app.html (sesi X-Hawk-Sesi), pindah
-  ke dapur lain bila yang dipakai tidak terjangkau; di server (/hawk, window.HAWK_SERVER) sama dengan dapur utama server. "?pin" = mode lama:
+  ke dapur lain bila yang dipakai tidak terjangkau (di dapur Cloudflare dibaca tiap WEB_JEDA_RELAY, lebih jarang); di server (/hawk,
+  window.HAWK_SERVER) sama dengan dapur utama server. "?pin" = mode lama:
   minta PIN pemilik, membaca data terakhir semua komputer dari relay
   POST /d2 (dikirim penjaga tiap komputer ke /d1, TgWebKirim) dan memperbaruinya otomatis tiap WEB_JEDA milidetik (ditunda selama kotak diketik).
   Tombol OK / Reset / Tutup sama dengan Mini App, tetapi baris perintahnya dikirim ke relay POST /d3 (PIN) untuk komputer pemilik akun; penjaga
@@ -367,12 +368,16 @@ function susunPdf(halaman) {
   return { uraiLaporanPdf, buatPdf, namaHari, tglId, namaTipe, uang, JUDUL };
 })();
 
+const LAP_TAUTAN_MAKS = 7900; // karakter data laporan (dz) yang masih muat di tautan relay /p1 (batas relay 8000)
 async function bukaLaporan(l, tujuan) {
   let lap = null;
   try { lap = LapPdf.uraiLaporanPdf(new TextDecoder("utf-8").decode(await bukaZlib(b64url(l.dz)))); } catch (e) {}
   if (!lap) { alertTg("Data laporan rusak; minta laporan lagi."); return; }
   const berkas = "laporan-" + ["", "hari", "minggu", "bulan"][lap.jenis] + "-" + lap.login + "-" + lap.dari.replace(/\./g, "") + ".pdf";
   const urlPdf = DAPUR_URL.relay + "/p1/" + berkas + "?k=" + l.k + "&t=" + l.t + "&d=" + l.dz + "&h=" + l.h;
+  // Relay /p1 menolak d lebih dari 8000 karakter: laporan sebesar itu tidak punya tautan (WhatsApp / Telegram / downloadFile), hanya PDF buatan
+  // halaman ini.
+  const adaTautan = l.dz.length <= LAP_TAUTAN_MAKS;
   const judul = LapPdf.JUDUL[lap.jenis] + " " + lap.login + (lap.nama ? " " + lap.nama : "");
   const total = lap.g.reduce((s, g) => s + g.pnl, 0), nPut = lap.g.reduce((s, g) => s + g.n, 0);
   const menang = lap.c.length ? lap.c.filter(x => x.pnl > 0).length : null;
@@ -408,14 +413,25 @@ async function bukaLaporan(l, tujuan) {
     + isi
     + '<div class="card"><div class="row-tp" style="flex-wrap:wrap;gap:8px"><button id="lapsimpan">Simpan PDF</button><button id="lapbagikan">Bagikan PDF</button></div>'
     + '<div class="muted" style="margin-top:6px">' + (pesan ? "<b>" + pesan + "</b> " : "") + "Simpan = file PDF ke folder Download (atau lokasi pilihan browser). "
-    + "Bagikan = menu bagikan HP (WhatsApp, Telegram, email, ...). Atau kirim tautan PDF: "
-    + '<a href="#" id="lapwa">WhatsApp</a> &middot; <a href="#" id="laptg">Telegram</a> (tautan berlaku 3 hari).</div><div id="lappesan" class="muted"></div></div></div>';
+    + "Bagikan = menu bagikan HP (WhatsApp, Telegram, email, ...). "
+    + (adaTautan ? 'Atau kirim tautan PDF: <a href="#" id="lapwa">WhatsApp</a> &middot; <a href="#" id="laptg">Telegram</a> (tautan berlaku 3 hari).'
+      : "Laporan ini terlalu besar untuk dikirim sebagai tautan; pakai Simpan PDF atau Bagikan PDF.")
+    + '</div><div id="lappesan" class="muted"></div></div></div>';
   document.body.appendChild(w);
   const kabar = m => { document.getElementById("lappesan").innerHTML = "<b>" + esc(m) + "</b>"; };
+  const fileLap = () => new File([LapPdf.buatPdf(lap)], berkas, { type: "application/pdf" });
+  const bagikanFile = async () => {
+    const f = fileLap();
+    if (!(navigator.canShare && navigator.canShare({ files: [f] }))) return false;
+    try { await navigator.share({ files: [f], title: judul }); } catch (e) { if (!(e && e.name === "AbortError")) return false; }
+    return true;
+  };
   document.getElementById("laptutup").onclick = () => w.remove();
-  document.getElementById("lapsimpan").onclick = () => {
-    if (diTelegram() && tg.isVersionAtLeast("8.0") && tg.downloadFile) { try { tg.downloadFile({ url: urlPdf, file_name: berkas }); return; } catch (e) {} }
-    const u = URL.createObjectURL(new Blob([LapPdf.buatPdf(lap)], { type: "application/pdf" }));
+  document.getElementById("lapsimpan").onclick = async () => {
+    if (diTelegram() && adaTautan && tg.isVersionAtLeast("8.0") && tg.downloadFile) { try { tg.downloadFile({ url: urlPdf, file_name: berkas }); return; } catch (e) {} }
+    // Di Telegram unduhan blob sering tidak jalan: tanpa tautan, menu bagikan dulu (Save to Files / simpan), baru unduhan biasa.
+    if (diTelegram() && !adaTautan && await bagikanFile()) return;
+    const u = URL.createObjectURL(fileLap());
     const x = document.createElement("a");
     x.href = u; x.download = berkas;
     document.body.appendChild(x); x.click(); x.remove();
@@ -423,14 +439,14 @@ async function bukaLaporan(l, tujuan) {
     kabar("PDF disimpan: " + berkas);
   };
   const tautan = (alamat) => { if (diTelegram() && /^https:\/\/t\.me\//.test(alamat) && tg.openTelegramLink) tg.openTelegramLink(alamat); else window.open(alamat, "_blank"); };
-  document.getElementById("lapwa").onclick = e => { e.preventDefault(); tautan("https://wa.me/?text=" + encodeURIComponent(judul + "\n" + urlPdf)); };
-  document.getElementById("laptg").onclick = e => { e.preventDefault(); tautan("https://t.me/share/url?url=" + encodeURIComponent(urlPdf) + "&text=" + encodeURIComponent(judul)); };
+  if (adaTautan) {
+    document.getElementById("lapwa").onclick = e => { e.preventDefault(); tautan("https://wa.me/?text=" + encodeURIComponent(judul + "\n" + urlPdf)); };
+    document.getElementById("laptg").onclick = e => { e.preventDefault(); tautan("https://t.me/share/url?url=" + encodeURIComponent(urlPdf) + "&text=" + encodeURIComponent(judul)); };
+  }
   document.getElementById("lapbagikan").onclick = async () => {
-    const f = new File([LapPdf.buatPdf(lap)], berkas, { type: "application/pdf" });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) {
-      try { await navigator.share({ files: [f], title: judul }); return; } catch (e) { if (e && e.name === "AbortError") return; }
-    }
-    kabar("Perangkat / aplikasi ini tidak bisa membagikan file langsung. Pakai tautan WhatsApp / Telegram di atas, atau Simpan PDF lalu kirim dari folder Download.");
+    if (await bagikanFile()) return;
+    kabar("Perangkat / aplikasi ini tidak bisa membagikan file langsung. " + (adaTautan ? "Pakai tautan WhatsApp / Telegram di atas, atau " : "")
+      + "Simpan PDF lalu kirim dari folder Download.");
   };
 }
 function muatJatah() {
@@ -1081,16 +1097,24 @@ let dapurWeb = (() => { let d = ""; try { d = sessionStorage.getItem("hawkDapur"
   return URUTAN_D.includes(d) && tokenDapur(d) ? d : URUTAN_D.find(tokenDapur) || URUTAN_D[0]; })();
 const urlWeb = p => APP ? (dapurWeb === "server" && SRV ? "" : DAPUR_URL[dapurWeb]) + "/api/" + p : "https://minihawk-relay.minihawk.workers.dev/" + p;
 const sesiWeb = () => APP ? { "X-Hawk": "1", "X-Hawk-Sesi": tokenDapur(dapurWeb) } : undefined;
-// Dapur lain yang punya sesi (pindah otomatis bila dapur sekarang tidak terjangkau / sesinya habis); false = tidak ada.
+// Dapur lain yang punya sesi (pindah otomatis bila dapur sekarang tidak terjangkau / sesinya habis); false = tidak ada. Pindah dari server =
+// server baru dicoba lagi sesudah semenit (tidak menunggu 8 detik pada server mati di tiap pembaruan).
 function pindahDapur() {
   const lain = URUTAN_D.find(d => d !== dapurWeb && tokenDapur(d));
   if (!APP || !lain) return false;
+  if (dapurWeb === URUTAN_D[0]) cobaUtamaWeb = Date.now() + 60000;
   dapurWeb = lain;
   try { sessionStorage.setItem("hawkDapur", lain); } catch (e) {}
   return true;
 }
+// Token sesi yang ditolak dapurnya (401) dibuang, supaya tidak dicoba terus-menerus.
+function buangToken(d) {
+  try { for (const s of [sessionStorage, localStorage]) { s.removeItem("hawkSesi." + d); if (d === "server") s.removeItem("hawkSesi"); } } catch (e) {}
+}
 const SIMPAN_PIN = "hawkDashPin";
 const WEB_JEDA = 5000;   // ms antar pembaruan data selama halaman terlihat
+const WEB_JEDA_RELAY = 15000; // ms: Kelola Hawk di dapur Cloudflare (server mati) membaca lebih jarang supaya CPU Worker gratis cukup
+const jedaWebMs = () => (APP && dapurWeb === "relay" ? WEB_JEDA_RELAY : WEB_JEDA);
 const WEB_BASI = 60;     // detik: kiriman komputer lebih tua dari ini = ditandai terlambat
 let pinWeb = "", jedaWeb = 0, webInfo = { kini: 0, komp: [], cmd: [], umur: 600, putus: false };
 
@@ -1122,7 +1146,7 @@ function layarPin(pesan) {
 const TANDA_LIVE = '<span class="live">&#9679; live</span>';
 function kepalaWeb() {
   return (webInfo.putus ? "" : TANDA_LIVE + " ") + "Dashboard hawk" + (webInfo.grup ? " · <b>" + esc(webInfo.grup) + "</b>" : "") + " · " + webInfo.komp.length + " VPS · " + D.akun.length + " akun" + ringkasVersi() + " · diperbarui " + jamWIB(webInfo.kini, true) + " WIB"
-       + (webInfo.putus ? ' · <span class="neg">koneksi terputus, mencoba lagi...</span>' : " · otomatis tiap " + WEB_JEDA / 1000 + " detik");
+       + (webInfo.putus ? ' · <span class="neg">koneksi terputus, mencoba lagi...</span>' : " · otomatis tiap " + jedaWebMs() / 1000 + " detik");
 }
 
 // Mini App Telegram: tiket live dari EA (V-21226a) = data terbaru komputer ini dari relay /d4 tiap WEB_JEDA; tanpa tiket / tiket habis = data
@@ -1187,7 +1211,7 @@ function statusPerintah() {
 }
 
 // Perintah dashboard web: baris dikelompokkan per komputer pemilik akunnya lalu dititipkan di relay /d3; akun di komputer yang EA-nya belum
-// mendukung perintah web dilewati (dikabari).
+// mendukung perintah web dilewati (dikabari). Tidak pernah diulang ke dapur lain: kiriman yang gagal di tengah jalan mungkin sudah sampai.
 async function kirimWeb(baris, bersih) {
   const per = {}, lewat = [], gagal = [];
   let terkirim = 0;
@@ -1202,8 +1226,8 @@ async function kirimWeb(baris, bersih) {
     try {
       r = await fetch(urlWeb("d3"), { method: "POST", body: JSON.stringify({ pin: pinWeb, k, data: per[k].join("\n") }), cache: "no-store", headers: sesiWeb() });
       j = await r.json();
-    } catch (e) { gagal.push(nama + " (koneksi)"); continue; }
-    if (APP && r.status === 401) { location.href = MENU_APP; return; }
+    } catch (e) { gagal.push(nama + " (koneksi; cek status perintah sebelum mengirim ulang)"); continue; }
+    if (APP && r.status === 401) { buangToken(dapurWeb); location.href = MENU_APP; return; }
     if (APP && r.status === 403) { alertTg("User Anda hanya boleh melihat (tidak boleh mengirim perintah)."); return; }
     if (r.status === 403 || r.status === 429) { pinWeb = ""; try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} D = null; layarPin("PIN ditolak; masuk lagi lalu kirim ulang."); return; }
     if (r.ok) terkirim += per[k].length;
@@ -1222,7 +1246,7 @@ let renderTunda = false;
 const sedangKetik = () => { const e = document.activeElement; return !!e && (e.tagName === "INPUT" || e.tagName === "SELECT") && document.getElementById("app").contains(e); };
 document.addEventListener("focusout", () => setTimeout(() => { if (renderTunda && !sedangKetik() && D && !modeBalon) { renderTunda = false; tampil(); } }, 1500));
 
-function jadwalWeb() { clearTimeout(jedaWeb); if (!document.hidden && pinWeb) jedaWeb = setTimeout(() => ambilWeb(), WEB_JEDA); }
+function jadwalWeb() { clearTimeout(jedaWeb); if (!document.hidden && pinWeb) jedaWeb = setTimeout(() => ambilWeb(), jedaWebMs()); }
 
 function pasangKeluar() {
   const keluar = document.getElementById("keluar");
@@ -1535,6 +1559,7 @@ async function ambilWeb(pindah) {
     if (!D) { layarPin((APP ? "Dashboard" : "Relay") + " tidak terjangkau. Periksa internet lalu coba lagi."); return; }
     webInfo.putus = true; gambarWeb(); jadwalWeb(); return;
   }
+  if (APP && r.status === 401) buangToken(dapurWeb);
   if (APP && r.status === 401 && !pindah && pindahDapur()) { ambilWeb(true); return; }
   if (APP && (r.status === 401 || r.status === 403)) { location.href = MENU_APP; return; }
   if (r.status === 403 || r.status === 429) {
