@@ -107,15 +107,18 @@ const NAMA_PERAN = { admin: "Admin", operator: "Operator", penonton: "Penonton" 
 
 let saya = null, menu = "akun", R = null, jeda = 0, filter = { vps: "", cari: "", masalah: false }, rentang = 24;
 
-// Dua dapur yang sama-sama lengkap dan saling cadangan: server sendiri dan Cloudflare (relay, Relay\src\dapur.js). Halaman dari server
-// (window.HAWK_DAPUR = "server") memakai server dulu; salinan di GitHub Pages (juga tombol menu Dashboard bot Telegram) memakai Cloudflare dulu.
-// Dapur yang tidak terjangkau = pindah otomatis ke yang lain. Masuk = ke kedua dapur sekaligus (user dan sandi disinkronkan keduanya); token sesi
+// Dua dapur yang sama-sama lengkap dan saling cadangan: server sendiri dan Cloudflare (relay, Relay\src\dapur.js). Semua pintu (server,
+// GitHub Pages, tombol menu Dashboard bot Telegram) memakai server dulu; server tidak menjawab dalam BATAS_MS = pindah ke Cloudflare, dan tiap
+// COBA_UTAMA_MS dicoba kembali ke server. Masuk = ke kedua dapur sekaligus (user dan sandi disinkronkan keduanya); token sesi
 // per dapur dikirim lewat header X-Hawk-Sesi ("hawkSesi.server" / "hawkSesi.relay"; Ingat saya = localStorage, selain itu sessionStorage yang
 // ikut ke halaman Kelola Hawk di tab yang sama, bersama "hawkDapur" = dapur yang sedang dipakai).
 const DAPUR = { server: "https://hawk.hawkbot.trade", relay: "https://minihawk-relay.minihawk.workers.dev" };
 const NAMA_DAPUR = { server: "Server", relay: "Cloudflare" };
 const DI_SERVER = window.HAWK_DAPUR === "server";
-const URUTAN = DI_SERVER ? ["server", "relay"] : ["relay", "server"];
+const URUTAN = ["server", "relay"];
+const BATAS_MS = 8000, COBA_UTAMA_MS = 60000;
+const batasWaktu = ms => (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+let cobaUtama = 0;
 const alamat = (d, path) => (d === "server" && DI_SERVER ? "" : DAPUR[d]) + path;
 const kunciSesi = d => "hawkSesi." + d;
 function tokenSesi(d) {
@@ -139,6 +142,7 @@ async function panggil(d, path, body) {
   const opsi = body === undefined ? { cache: "no-store", headers: kepala }
     : { method: "POST", headers: Object.assign({ "X-Hawk": "1", "Content-Type": "application/json" }, kepala), body: JSON.stringify(body), cache: "no-store" };
   let r, j = null;
+  opsi.signal = batasWaktu(BATAS_MS);
   try { r = await fetch(alamat(d, path), opsi); } catch (e) { const x = new Error("putus"); x.putus = true; throw x; }
   try { j = await r.json(); } catch (e) {}
   if (!j && r.status >= 500) { const x = new Error("putus"); x.putus = true; throw x; }
@@ -147,14 +151,16 @@ async function panggil(d, path, body) {
 }
 async function api(path, body) {
   let putus = false;
-  for (const d of [dapur, ...URUTAN.filter(x => x !== dapur)]) {
+  // Sedang di cadangan: dapur utama dicoba lagi paling sering tiap COBA_UTAMA_MS.
+  const urut = dapur !== URUTAN[0] && Date.now() >= cobaUtama ? URUTAN : [dapur, ...URUTAN.filter(x => x !== dapur)];
+  for (const d of urut) {
     if (!tokenSesi(d)) continue;
     try {
       const j = await panggil(d, path, body);
       if (d !== dapur) pakaiDapur(d);
       return j;
     } catch (e) {
-      if (e.putus) { putus = true; continue; }
+      if (e.putus) { putus = true; if (d === URUTAN[0]) cobaUtama = Date.now() + COBA_UTAMA_MS; continue; }
       if (e.status === 401) { simpanSesi(d, ""); continue; }
       throw e;
     }

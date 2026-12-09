@@ -1069,7 +1069,9 @@ const SRV = !!window.HAWK_SERVER;
 // Dua dapur (sama dengan app.html): token sesi per dapur "hawkSesi.server" / "hawkSesi.relay" (server lama: "hawkSesi"), dapur terpilih "hawkDapur".
 const APP = SRV || /[?&]app\b/.test(location.search);
 const DAPUR_URL = { server: "https://hawk.hawkbot.trade", relay: "https://minihawk-relay.minihawk.workers.dev" };
-const URUTAN_D = SRV ? ["server", "relay"] : ["relay", "server"];
+// Server dulu di semua pintu; tidak menjawab dalam 8 detik = Cloudflare, dan tiap menit dicoba kembali ke server (sama dengan app.html).
+const URUTAN_D = ["server", "relay"];
+let cobaUtamaWeb = 0;
 const MENU_APP = SRV ? "/" : "app.html";
 function tokenDapur(d) {
   try { return sessionStorage.getItem("hawkSesi." + d) || localStorage.getItem("hawkSesi." + d)
@@ -1220,7 +1222,7 @@ let renderTunda = false;
 const sedangKetik = () => { const e = document.activeElement; return !!e && (e.tagName === "INPUT" || e.tagName === "SELECT") && document.getElementById("app").contains(e); };
 document.addEventListener("focusout", () => setTimeout(() => { if (renderTunda && !sedangKetik() && D && !modeBalon) { renderTunda = false; tampil(); } }, 1500));
 
-function jadwalWeb() { clearTimeout(jedaWeb); if (!document.hidden && pinWeb) jedaWeb = setTimeout(ambilWeb, WEB_JEDA); }
+function jadwalWeb() { clearTimeout(jedaWeb); if (!document.hidden && pinWeb) jedaWeb = setTimeout(() => ambilWeb(), WEB_JEDA); }
 
 function pasangKeluar() {
   const keluar = document.getElementById("keluar");
@@ -1516,18 +1518,24 @@ function gambarWeb() {
   else tampil();
 }
 
-async function ambilWeb() {
+// pindah = sudah berganti dapur pada putaran ini (dua dapur mati / sesi habis di keduanya tidak berputar tanpa henti).
+async function ambilWeb(pindah) {
   clearTimeout(jedaWeb);
+  if (APP && !pindah && dapurWeb !== URUTAN_D[0] && tokenDapur(URUTAN_D[0]) && Date.now() >= cobaUtamaWeb) {
+    cobaUtamaWeb = Date.now() + 60000;
+    dapurWeb = URUTAN_D[0];
+  }
   let r, j;
   try {
-    r = await fetch(urlWeb("d2"), { method: "POST", body: pinWeb, cache: "no-store", headers: sesiWeb() });
+    const sinyal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+    r = await fetch(urlWeb("d2"), { method: "POST", body: pinWeb, cache: "no-store", headers: sesiWeb(), signal: sinyal });
     j = await r.json();
   } catch (e) {
-    if (pindahDapur()) { ambilWeb(); return; }
+    if (!pindah && pindahDapur()) { ambilWeb(true); return; }
     if (!D) { layarPin((APP ? "Dashboard" : "Relay") + " tidak terjangkau. Periksa internet lalu coba lagi."); return; }
     webInfo.putus = true; gambarWeb(); jadwalWeb(); return;
   }
-  if (APP && r.status === 401 && pindahDapur()) { ambilWeb(); return; }
+  if (APP && r.status === 401 && !pindah && pindahDapur()) { ambilWeb(true); return; }
   if (APP && (r.status === 401 || r.status === 403)) { location.href = MENU_APP; return; }
   if (r.status === 403 || r.status === 429) {
     try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {}
