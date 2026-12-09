@@ -12,8 +12,10 @@
   terbaru komputer itu dari relay POST /d4 tiap WEB_JEDA milidetik (tamu hanya akun tamu; tiket habis = data terakhir tetap tampil).
   Tombol OK / Reset / Tutup mengirim baris perintah channel
   ("@{akun} {simbol} ...") ke bot lewat Telegram.WebApp.sendData; EA menjalankannya seperti perintah channel.
-  Dibuka di browser biasa (tanpa fragmen, di luar Telegram) = pindah ke dashboard lengkap server (SERVER_UTAMA, sejak 9 Des 2026); dengan "?pin" =
-  dashboard web cadangan: minta PIN pemilik, membaca data terakhir semua komputer dari relay
+  Tanpa fragmen = pindah ke app.html (dashboard lengkap di GitHub Pages, dapur utama Cloudflare dan cadangan server; juga tombol menu Dashboard bot
+  Telegram). "?app" = halaman Kelola Hawk dari app.html: data /api/d2 dan perintah /api/d3 dapur yang dipakai app.html (sesi X-Hawk-Sesi), pindah
+  ke dapur lain bila yang dipakai tidak terjangkau; di server (/hawk, window.HAWK_SERVER) sama dengan dapur utama server. "?pin" = mode lama:
+  minta PIN pemilik, membaca data terakhir semua komputer dari relay
   POST /d2 (dikirim penjaga tiap komputer ke /d1, TgWebKirim) dan memperbaruinya otomatis tiap WEB_JEDA milidetik (ditunda selama kotak diketik).
   Tombol OK / Reset / Tutup sama dengan Mini App, tetapi baris perintahnya dikirim ke relay POST /d3 (PIN) untuk komputer pemilik akun; penjaga
   komputer itu mengambilnya pada kiriman /d1 berikutnya (paling lama ~10 detik) dan menjalankannya seperti kiriman Mini App. Akun di komputer
@@ -541,7 +543,7 @@ async function kirimTiket(baris, bersih) {
   let n = 0;
   for (const [k, p] of Object.entries(per)) {
     try {
-      const r = await fetch(RELAY_D3, { method: "POST", body: JSON.stringify({ tiket: tiketTg, k, data: p.b.join("\n") }), cache: "no-store" });
+      const r = await fetch(urlWeb("d3"), { method: "POST", body: JSON.stringify({ tiket: tiketTg, k, data: p.b.join("\n") }), cache: "no-store" });
       const j = await r.json().catch(() => ({}));
       if (r.ok) n += p.b.length;
       else gagal.push(p.nama + " (" + ({ versi: "EA belum versi baru", mati: "VPS tidak mengirim data", tiket: "tombol kedaluwarsa, ketik /dash", habis: "tombol kedaluwarsa, ketik /dash", akun: "akun tidak diizinkan" }[j.e] || "HTTP " + r.status) + ")");
@@ -821,14 +823,27 @@ if (tg && tg.onEvent) {
 // server menggantikan PIN (penonton = semua akun hanya lihat). Tanpa itu = relay Cloudflare dengan PIN. Token sesi dari halaman masuk server
 // (sessionStorage/localStorage "hawkSesi") ikut dikirim lewat header karena Safari iPad kadang tidak menyertakan cookie pada fetch.
 const SRV = !!window.HAWK_SERVER;
-const SERVER_UTAMA = "https://hawk.hawkbot.trade/";
-const RELAY_D2 = SRV ? "/api/d2" : "https://minihawk-relay.minihawk.workers.dev/d2";
-const RELAY_D3 = SRV ? "/api/d3" : "https://minihawk-relay.minihawk.workers.dev/d3";
-const KEPALA_WEB = SRV ? (() => {
-  let t = "";
-  try { t = sessionStorage.getItem("hawkSesi") || localStorage.getItem("hawkSesi") || ""; } catch (e) {}
-  return t ? { "X-Hawk": "1", "X-Hawk-Sesi": t } : { "X-Hawk": "1" };
-})() : undefined;
+// Dua dapur (sama dengan app.html): token sesi per dapur "hawkSesi.server" / "hawkSesi.relay" (server lama: "hawkSesi"), dapur terpilih "hawkDapur".
+const APP = SRV || /[?&]app\b/.test(location.search);
+const DAPUR_URL = { server: "https://hawk.hawkbot.trade", relay: "https://minihawk-relay.minihawk.workers.dev" };
+const URUTAN_D = SRV ? ["server", "relay"] : ["relay", "server"];
+const MENU_APP = SRV ? "/" : "app.html";
+function tokenDapur(d) {
+  try { return sessionStorage.getItem("hawkSesi." + d) || localStorage.getItem("hawkSesi." + d)
+    || (d === "server" && SRV ? sessionStorage.getItem("hawkSesi") || localStorage.getItem("hawkSesi") || "" : ""); } catch (e) { return ""; }
+}
+let dapurWeb = (() => { let d = ""; try { d = sessionStorage.getItem("hawkDapur") || ""; } catch (e) {}
+  return URUTAN_D.includes(d) && tokenDapur(d) ? d : URUTAN_D.find(tokenDapur) || URUTAN_D[0]; })();
+const urlWeb = p => APP ? (dapurWeb === "server" && SRV ? "" : DAPUR_URL[dapurWeb]) + "/api/" + p : "https://minihawk-relay.minihawk.workers.dev/" + p;
+const sesiWeb = () => APP ? { "X-Hawk": "1", "X-Hawk-Sesi": tokenDapur(dapurWeb) } : undefined;
+// Dapur lain yang punya sesi (pindah otomatis bila dapur sekarang tidak terjangkau / sesinya habis); false = tidak ada.
+function pindahDapur() {
+  const lain = URUTAN_D.find(d => d !== dapurWeb && tokenDapur(d));
+  if (!APP || !lain) return false;
+  dapurWeb = lain;
+  try { sessionStorage.setItem("hawkDapur", lain); } catch (e) {}
+  return true;
+}
 const SIMPAN_PIN = "hawkDashPin";
 const WEB_JEDA = 5000;   // ms antar pembaruan data selama halaman terlihat
 const WEB_BASI = 60;     // detik: kiriman komputer lebih tua dari ini = ditandai terlambat
@@ -837,9 +852,9 @@ let pinWeb = "", jedaWeb = 0, webInfo = { kini: 0, komp: [], cmd: [], umur: 600,
 function layarPin(pesan) {
   const app = document.getElementById("app");
   app.classList.remove("lebar");
-  if (SRV) {
+  if (APP) {
     app.innerHTML = '<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 4px">Dashboard hawk</h2>'
-      + (pesan ? '<div class="err" style="margin-top:8px">' + esc(pesan) + "</div>" : "") + '<p><a href="/">Kembali ke menu server</a></p></div>';
+      + (pesan ? '<div class="err" style="margin-top:8px">' + esc(pesan) + "</div>" : "") + '<p><a href="' + MENU_APP + '">Kembali ke menu</a></p></div>';
     return;
   }
   app.innerHTML = '<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 4px">Dashboard hawk</h2>'
@@ -940,11 +955,11 @@ async function kirimWeb(baris, bersih) {
     const nama = (webInfo.komp.find(x => x.k === k) || { nama: k }).nama;
     let r, j = {};
     try {
-      r = await fetch(RELAY_D3, { method: "POST", body: JSON.stringify({ pin: pinWeb, k, data: per[k].join("\n") }), cache: "no-store", headers: KEPALA_WEB });
+      r = await fetch(urlWeb("d3"), { method: "POST", body: JSON.stringify({ pin: pinWeb, k, data: per[k].join("\n") }), cache: "no-store", headers: sesiWeb() });
       j = await r.json();
     } catch (e) { gagal.push(nama + " (koneksi)"); continue; }
-    if (SRV && r.status === 401) { location.href = "/"; return; }
-    if (SRV && r.status === 403) { alertTg("User Anda hanya boleh melihat (tidak boleh mengirim perintah)."); return; }
+    if (APP && r.status === 401) { location.href = MENU_APP; return; }
+    if (APP && r.status === 403) { alertTg("User Anda hanya boleh melihat (tidak boleh mengirim perintah)."); return; }
     if (r.status === 403 || r.status === 429) { pinWeb = ""; try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} D = null; layarPin("PIN ditolak; masuk lagi lalu kirim ulang."); return; }
     if (r.ok) terkirim += per[k].length;
     else gagal.push(nama + " (" + ({ versi: "EA belum versi baru", mati: "VPS tidak mengirim data", format: "perintah tidak sah" }[j.e] || "HTTP " + r.status) + ")");
@@ -966,7 +981,7 @@ function jadwalWeb() { clearTimeout(jedaWeb); if (!document.hidden && pinWeb) je
 
 function pasangKeluar() {
   const keluar = document.getElementById("keluar");
-  if (keluar && SRV) { keluar.textContent = "Menu"; keluar.onclick = () => { location.href = "/"; }; }
+  if (keluar && APP) { keluar.textContent = "Menu"; keluar.onclick = () => { location.href = MENU_APP; }; }
   else if (keluar) keluar.onclick = () => { try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {} pinWeb = ""; clearTimeout(jedaWeb); hentikanBalon(); D = null; layarPin(""); };
   const kebalon = document.getElementById("kebalon");
   if (kebalon) kebalon.onclick = () => gantiBalon(true);
@@ -1262,13 +1277,15 @@ async function ambilWeb() {
   clearTimeout(jedaWeb);
   let r, j;
   try {
-    r = await fetch(RELAY_D2, { method: "POST", body: pinWeb, cache: "no-store", headers: KEPALA_WEB });
+    r = await fetch(urlWeb("d2"), { method: "POST", body: pinWeb, cache: "no-store", headers: sesiWeb() });
     j = await r.json();
   } catch (e) {
-    if (!D) { layarPin((SRV ? "Server" : "Relay") + " tidak terjangkau. Periksa internet lalu coba lagi."); return; }
+    if (pindahDapur()) { ambilWeb(); return; }
+    if (!D) { layarPin((APP ? "Dashboard" : "Relay") + " tidak terjangkau. Periksa internet lalu coba lagi."); return; }
     webInfo.putus = true; gambarWeb(); jadwalWeb(); return;
   }
-  if (SRV && (r.status === 401 || r.status === 403)) { location.href = "/"; return; }
+  if (APP && r.status === 401 && pindahDapur()) { ambilWeb(); return; }
+  if (APP && (r.status === 401 || r.status === 403)) { location.href = MENU_APP; return; }
   if (r.status === 403 || r.status === 429) {
     try { localStorage.removeItem(SIMPAN_PIN); } catch (e) {}
     pinWeb = ""; D = null;
@@ -1312,23 +1329,15 @@ document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (d
   try {
     // Telegram menambahkan parameternya sendiri sesudah fragmen ("#v1.xxx?tgWebApp..." / "&tgWebApp..."): ambil hanya token v1.
     const m = /v1\.([A-Za-z0-9_-]+)/.exec(location.hash || "");
-    if (!m && !diTelegram()) {
+    if (!m && APP) { WEB = true; pinWeb = "sesi"; ambilWeb(); return; }
+    if (!m && !diTelegram() && /[?&]pin\b/.test(location.search)) {
       WEB = true;
-      if (SRV) { pinWeb = "sesi"; ambilWeb(); return; }
-      // Sejak 9 Des 2026 alamat ini membuka dashboard lengkap di server sendiri (semua VPS, grafik, darurat, alarm, perintah ketik: sama dengan
-      // web dan Telegram). "?pin" = mode cadangan lama (relay Cloudflare + PIN), mis. bila server mati.
-      if (!/[?&]pin\b/.test(location.search)) {
-        app.innerHTML = '<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 4px">Dashboard hawk</h2>'
-          + '<div class="muted">Membuka dashboard lengkap di <a href="' + SERVER_UTAMA + '">' + SERVER_UTAMA.replace("https://", "") + "</a>...</div>"
-          + '<p class="muted">Server tidak bisa dibuka? <a href="?pin">Mode cadangan (PIN)</a></p></div>';
-        setTimeout(() => location.replace(SERVER_UTAMA), 1200);
-        return;
-      }
       try { pinWeb = localStorage.getItem(SIMPAN_PIN) || ""; } catch (e) {}
       if (pinWeb) ambilWeb(); else layarPin("");
       return;
     }
-    if (!m) throw new Error("Data tidak ada. Buka halaman ini dari tombol Dashboard di chat bot hawk (ketik /dash).");
+    // Tanpa data tombol: dashboard lengkap (app.html; dapur Cloudflare dulu, server cadangan).
+    if (!m) { location.replace("app.html"); return; }
     D = urai(new TextDecoder("utf-8").decode(await bukaZlib(b64url(m[1]))));
     if (!D.ts) throw new Error("Data dashboard rusak. Ketik /dash di bot untuk tombol baru.");
     const t = /\.k1\.([0-9a-f]{16,32}\.[12]\.\d{9,11}\.[0-9a-f]{64})/.exec(location.hash || "");

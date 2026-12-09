@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>hawk</title>
+<!--
+  Dashboard hawk lengkap: login user, ringkasan akun semua VPS dalam lingkup user, grafik riwayat balance/equity/floating, tombol darurat
+  (TP kendali 9999 / 8 / 0 ke semua chart), perintah ketik (sama dengan channel @perintahHawk), catatan audit, setelan alarm Telegram, dan user.
+  Satu halaman untuk tiga pintu: server sendiri (/, Server\web\app.html), GitHub Pages (app.html, juga tombol menu "Dashboard" semua bot hawk
+  di Telegram). Data dan perintah dari dua dapur yang sama-sama lengkap: server sendiri (Server\*.go) dan Cloudflare (Relay\src\dapur.js);
+  dapur yang tidak terjangkau = pindah otomatis ke yang lain (lihat DAPUR di skrip).
+  Kelola Hawk (LS Param, TF, pindah, follow, TP kendali) = /hawk di server atau index.html?app di GitHub, halaman yang sama dengan Mini App.
+  Semua POST memakai header X-Hawk: 1; sesi = header X-Hawk-Sesi (token per dapur).
+-->
+<style>
+:root { --bg: #1c1c1d; --bg2: #2a2a2c; --bg3: #353538; --tx: #f1f1f1; --hint: #9a9a9f; --btn: #2ea6ff; --btntx: #fff; --red: #ff5a5f; --green: #3ccf7a; --edit: #f5b942; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--tx); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+body { padding: 10px 10px calc(70px + env(safe-area-inset-bottom)); }
+main { max-width: 1400px; margin: 0 auto; }
+a { color: var(--btn); }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 6px; }
+.muted { color: var(--hint); font-size: 12px; }
+.card { background: var(--bg2); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.pos { color: var(--green); } .neg { color: var(--red); } .warn { color: var(--edit); }
+button, .tombol { background: var(--btn); color: var(--btntx); border: 0; border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+button.ghost { background: var(--bg3); color: var(--tx); }
+button.bahaya { background: var(--red); }
+button.kecil { padding: 4px 10px; font-size: 12px; font-weight: 500; }
+button:disabled { opacity: .5; cursor: default; }
+input, select, textarea { background: var(--bg); color: var(--tx); border: 1px solid var(--bg3); border-radius: 8px; padding: 7px 9px; font: inherit; width: 100%; }
+input[type=checkbox] { width: auto; }
+textarea { font-family: Consolas, "SF Mono", Menlo, monospace; font-size: 14px; resize: vertical; }
+.mono { font-family: Consolas, "SF Mono", Menlo, monospace; }
+/* Jendela tanya di halaman (pengganti confirm/prompt: dialog bawaan browser tidak selalu muncul di dalam Telegram). */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal > .card { width: min(480px, 100%); max-height: 90vh; overflow-y: auto; }
+label.f { display: block; margin: 8px 0 2px; font-size: 13px; color: var(--hint); }
+.baris { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.baris > .isi { flex: 1 1 auto; min-width: 0; }
+.err { color: var(--red); font-size: 13px; margin-top: 6px; }
+.ok { color: var(--green); font-size: 13px; margin-top: 6px; }
+/* Tanda live: berkedip sekali tiap data baru (bagian ini ditulis ulang tiap pembaruan). */
+.live { color: var(--green); font-weight: 700; animation: kedip 1.2s ease-out 1; }
+@keyframes kedip { 0% { opacity: .15; } 35% { opacity: 1; } 100% { opacity: .85; } }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+header .isi { flex: 1; min-width: 0; }
+nav { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; -webkit-overflow-scrolling: touch; }
+nav button { flex: 0 0 auto; background: var(--bg2); color: var(--tx); border-radius: 16px; padding: 6px 12px; font-size: 13px; font-weight: 500; }
+nav button.on { background: var(--btn); color: var(--btntx); }
+nav .jml { background: var(--red); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+@media (max-width: 700px) {
+  nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--bg2); z-index: 5; }
+}
+.total { display: flex; gap: 8px; flex-wrap: wrap; }
+.total .card { margin: 0; flex: 1 1 180px; }
+.total b { font-size: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.akun { cursor: pointer; margin: 0; border: 1px solid transparent; }
+.akun.alert { border-color: var(--red); }
+.akun.basi { opacity: .55; }
+.akun .angka { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 10px; font-size: 13px; margin-top: 4px; }
+.badge { font-size: 11px; border-radius: 6px; padding: 1px 6px; margin-left: 4px; background: var(--bg); color: var(--hint); white-space: nowrap; }
+.badge.merah { background: var(--red); color: #fff; } .badge.hijau { background: #1f6b41; color: #fff; }
+.titik { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--green); }
+.titik.mati { background: var(--red); }
+.vpsjudul { margin: 14px 0 4px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--bg3); vertical-align: top; }
+th { color: var(--hint); font-weight: 500; }
+.lebar { overflow-x: auto; }
+.laci { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 10; display: flex; justify-content: flex-end; }
+.laci > div { background: var(--bg); width: min(720px, 100%); height: 100%; overflow-y: auto; padding: 12px; }
+svg.grafik { width: 100%; height: 220px; display: block; background: var(--bg2); border-radius: 10px; }
+svg.grafik.kecil { height: 120px; }
+.legenda { display: flex; gap: 12px; font-size: 12px; margin: 4px 0; }
+.legenda span::before { content: ""; display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; background: var(--w); }
+.sandi { font-family: Consolas, monospace; font-size: 18px; background: var(--bg); padding: 6px 10px; border-radius: 8px; user-select: all; }
+.pilih { display: flex; gap: 6px 14px; flex-wrap: wrap; margin: 6px 0; }
+.pilih label { display: flex; gap: 5px; align-items: center; font-size: 14px; }
+#bwadah:fullscreen { border-radius: 0; margin: 0; background: var(--bg); }
+#bwadah:fullscreen svg { height: 100vh !important; }
+/* Info detail saat mouse di atas balon (tidak untuk sentuhan: ketuk = buka detail akun). */
+.tipbalon { position: fixed; z-index: 50; pointer-events: none; max-width: 340px; background: #18202cf2; color: #eef3fa; border: 1px solid #6b809b;
+            border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.45; box-shadow: 0 8px 24px rgba(0,0,0,.5); display: none; }
+.tipbalon b.j { font-size: 14px; } .tipbalon .g { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; margin: 4px 0; }
+.tipbalon .g span:nth-child(odd) { color: #9fb0c6; } .tipbalon .h { border-top: 1px solid #ffffff22; margin-top: 4px; padding-top: 4px; }
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">Memuat...</p></main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uang = x => (isFinite(x) ? x : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tanda = x => (x > 0 ? "+" : "") + uang(x);
+const jamWIB = (ts, tgl) => { const d = new Date((ts + 7 * 3600) * 1000), p = n => String(n).padStart(2, "0");
+  return (tgl ? p(d.getUTCDate()) + "-" + p(d.getUTCMonth() + 1) + " " : "") + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
+const jamDetik = ts => jamWIB(ts) + ":" + String(new Date((ts + 7 * 3600) * 1000).getUTCSeconds()).padStart(2, "0");
+const tandaLive = () => '<span class="live">&#9679; live</span> diperbarui ' + jamDetik(R.kini) + " WIB · otomatis tiap 10 detik";
+const akunSen = a => /^(usc|euc|gbc|usdc?ent|cent)$/i.test(String(a.cur).trim()) || /cent/i.test(a.cur);
+const NAMA_PERAN = { admin: "Admin", operator: "Operator", penonton: "Penonton" };
+
+let saya = null, menu = "akun", R = null, jeda = 0, filter = { vps: "", cari: "", masalah: false }, rentang = 24;
+
+// Dua dapur yang sama-sama lengkap dan saling cadangan: server sendiri dan Cloudflare (relay, Relay\src\dapur.js). Halaman dari server
+// (window.HAWK_DAPUR = "server") memakai server dulu; salinan di GitHub Pages (juga tombol menu Dashboard bot Telegram) memakai Cloudflare dulu.
+// Dapur yang tidak terjangkau = pindah otomatis ke yang lain. Masuk = ke kedua dapur sekaligus (user dan sandi disinkronkan keduanya); token sesi
+// per dapur dikirim lewat header X-Hawk-Sesi ("hawkSesi.server" / "hawkSesi.relay"; Ingat saya = localStorage, selain itu sessionStorage yang
+// ikut ke halaman Kelola Hawk di tab yang sama, bersama "hawkDapur" = dapur yang sedang dipakai).
+const DAPUR = { server: "https://hawk.hawkbot.trade", relay: "https://minihawk-relay.minihawk.workers.dev" };
+const NAMA_DAPUR = { server: "Server", relay: "Cloudflare" };
+const DI_SERVER = window.HAWK_DAPUR === "server";
+const URUTAN = DI_SERVER ? ["server", "relay"] : ["relay", "server"];
+const alamat = (d, path) => (d === "server" && DI_SERVER ? "" : DAPUR[d]) + path;
+const kunciSesi = d => "hawkSesi." + d;
+function tokenSesi(d) {
+  try { return sessionStorage.getItem(kunciSesi(d)) || localStorage.getItem(kunciSesi(d))
+    || (d === "server" && DI_SERVER ? sessionStorage.getItem("hawkSesi") || localStorage.getItem("hawkSesi") || "" : ""); } catch (e) { return ""; }
+}
+function simpanSesi(d, t, ingat) {
+  try {
+    sessionStorage.removeItem(kunciSesi(d)); localStorage.removeItem(kunciSesi(d));
+    if (d === "server") { sessionStorage.removeItem("hawkSesi"); localStorage.removeItem("hawkSesi"); }
+    if (t) (ingat ? localStorage : sessionStorage).setItem(kunciSesi(d), t);
+  } catch (e) {}
+}
+let dapur = URUTAN.find(tokenSesi) || URUTAN[0];
+function pakaiDapur(d) { dapur = d; try { sessionStorage.setItem("hawkDapur", d); } catch (e) {} }
+pakaiDapur(dapur);
+
+// Satu panggilan ke satu dapur. putus = dapur tidak terjangkau (jaringan, atau 5xx tanpa jawaban JSON: tunnel / Worker mati).
+async function panggil(d, path, body) {
+  const t = tokenSesi(d), kepala = t ? { "X-Hawk-Sesi": t } : {};
+  const opsi = body === undefined ? { cache: "no-store", headers: kepala }
+    : { method: "POST", headers: Object.assign({ "X-Hawk": "1", "Content-Type": "application/json" }, kepala), body: JSON.stringify(body), cache: "no-store" };
+  let r, j = null;
+  try { r = await fetch(alamat(d, path), opsi); } catch (e) { const x = new Error("putus"); x.putus = true; throw x; }
+  try { j = await r.json(); } catch (e) {}
+  if (!j && r.status >= 500) { const x = new Error("putus"); x.putus = true; throw x; }
+  if (!r.ok) { const e = new Error((j && j.e) || "HTTP " + r.status); e.status = r.status; e.j = j || {}; throw e; }
+  return j || {};
+}
+async function api(path, body) {
+  let putus = false;
+  for (const d of [dapur, ...URUTAN.filter(x => x !== dapur)]) {
+    if (!tokenSesi(d)) continue;
+    try {
+      const j = await panggil(d, path, body);
+      if (d !== dapur) pakaiDapur(d);
+      return j;
+    } catch (e) {
+      if (e.putus) { putus = true; continue; }
+      if (e.status === 401) { simpanSesi(d, ""); continue; }
+      throw e;
+    }
+  }
+  saya = null;
+  layarMasuk(putus ? "Server dan Cloudflare tidak terjangkau. Periksa internet lalu coba lagi." : "Sesi berakhir, silakan masuk lagi.");
+  throw new Error("login");
+}
+// Masuk ke kedua dapur. Cloudflare yang menolak sandi padahal server menerima = sandi baru tersinkron sesudah login ini: dicoba lagi sebentar lagi.
+async function masuk(nama, sandi, ingat) {
+  const coba = d => panggil(d, "/api/masuk", { nama, sandi, ingat }).then(j => ({ d, j }), e => ({ d, e }));
+  const hasil = await Promise.all(URUTAN.map(coba));
+  for (const h of hasil) if (h.j) simpanSesi(h.d, h.j.token, ingat);
+  const ok = hasil.find(h => h.j);
+  if (!ok) throw (hasil.find(h => !h.e.putus) || hasil[0]).e;
+  pakaiDapur(ok.d);
+  const relay = hasil.find(h => h.d === "relay");
+  if (relay.e && !relay.e.putus && relay.e.message === "sandi" && hasil.find(h => h.d === "server").j)
+    setTimeout(async () => { const h = await coba("relay"); if (h.j) simpanSesi("relay", h.j.token, ingat); }, 4000);
+  const u = ok.j;
+  delete u.token;
+  return u;
+}
+function urlHawk() { return DI_SERVER ? "/hawk" : "./?app"; }
+
+// Jendela tanya: hasil = teks ketikan ("" tanpa kotak ketik) atau null bila Batal.
+function tanya(judul, isi, opsi = {}) {
+  return new Promise(selesai => {
+    const w = document.createElement("div");
+    w.className = "modal";
+    w.innerHTML = '<div class="card"><h2>' + esc(judul) + '</h2><div class="muted" style="white-space:pre-wrap;font-size:14px">' + esc(isi) + "</div>"
+      + (opsi.ketik !== undefined ? '<input id="tketik" autocapitalize="off" autocomplete="off" style="margin-top:10px" placeholder="' + esc(opsi.ketik) + '">' : "")
+      + '<div class="baris" style="margin-top:12px;justify-content:flex-end">' + (opsi.batal === false ? "" : '<button class="ghost" id="tbatal">Batal</button>')
+      + '<button class="' + (opsi.bahaya ? "bahaya" : "") + '" id="tok">' + esc(opsi.tombol || "OK") + "</button></div></div>";
+    document.body.appendChild(w);
+    const inp = w.querySelector("#tketik"), tutup = v => { w.remove(); selesai(v); };
+    w.querySelector("#tok").onclick = () => tutup(inp ? inp.value : "");
+    if (opsi.batal !== false) w.querySelector("#tbatal").onclick = () => tutup(null);
+    if (inp) { inp.focus(); inp.onkeydown = e => { if (e.key === "Enter") tutup(inp.value); }; }
+  });
+}
+const kabar = (judul, isi) => tanya(judul, isi, { batal: false });
+
+// ---------- masuk ----------
+function layarMasuk(pesan) {
+  clearTimeout(jeda);
+  $("app").innerHTML = '<div class="card" style="max-width:380px;margin:50px auto"><h1>&#x1F985; hawk</h1><div class="muted">Masuk dengan user dan sandi Anda.</div>'
+    + (pesan ? '<div class="err">' + esc(pesan) + "</div>" : "")
+    + '<form id="fmasuk"><label class="f">User</label><input id="mnama" autocomplete="username" autocapitalize="off">'
+    + '<label class="f">Sandi</label><input id="msandi" type="password" autocomplete="current-password">'
+    + '<label class="baris" style="margin:10px 0"><input id="mingat" type="checkbox"> Ingat saya 30 hari di perangkat ini</label>'
+    + '<button type="submit" style="width:100%">Masuk</button><div id="merr"></div></form></div>';
+  $("mnama").focus();
+  $("fmasuk").onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      saya = await masuk($("mnama").value, $("msandi").value, $("mingat").checked);
+      buka("akun");
+    } catch (e) {
+      const j = e.j || {};
+      $("merr").innerHTML = '<div class="err">' + esc(j.e === "kunci" ? "Terlalu banyak salah. Coba lagi " + Math.ceil((j.tunggu || 900) / 60) + " menit lagi."
+        : j.e === "sandi" ? "User atau sandi salah." + (j.sisa > 0 ? " Sisa " + j.sisa + " percobaan." : "")
+        : e.putus ? "Server dan Cloudflare tidak terjangkau. Periksa internet." : e.message) + "</div>";
+    }
+  };
+}
+
+// ---------- kerangka ----------
+function bolehPerintah() { return saya && (saya.peran === "admin" || saya.peran === "operator"); }
+function menuDaftar() {
+  const m = [["akun", "Akun"], ["balon", "Balon"], ["hawk", "Kelola Hawk"]];
+  if (bolehPerintah()) m.push(["darurat", "Darurat"], ["perintah", "Perintah"]);
+  m.push(["audit", "Riwayat"]);
+  if (saya.peran === "admin") m.push(["alarm", "Alarm"], ["user", "User"]);
+  m.push(["saya", "Saya"]);
+  return m;
+}
+function kerangka(isi) {
+  const masalah = R ? R.akun.filter(a => !a.lihat && statusAkun(a).alert).length : 0;
+  const lain = URUTAN.find(d => d !== dapur);
+  $("app").innerHTML = '<header><div class="isi"><h1>&#x1F985; hawk</h1><div class="muted">' + esc(saya.nama) + " · " + NAMA_PERAN[saya.peran]
+    + (saya.vps && saya.vps.length && saya.peran !== "admin" ? " · VPS: " + esc(saya.vps.join(", ")) : "")
+    + (saya.akun && saya.akun.length && saya.peran !== "admin" ? " · akun: " + esc(saya.akun.join(", ")) : "")
+    + " · dapur " + NAMA_DAPUR[dapur] + (dapur !== URUTAN[0] ? ' <span class="warn">(cadangan)</span>' : "")
+    + (tokenSesi(lain) ? "" : ' · <span class="warn">cadangan ' + NAMA_DAPUR[lain] + " belum aktif: keluar lalu masuk lagi sekali</span>") + "</div></div></header>"
+    + "<nav>" + menuDaftar().map(([k, n]) => '<button data-menu="' + k + '" class="' + (k === menu ? "on" : "") + '">' + n
+      + (k === "akun" && masalah ? '<span class="jml">' + masalah + "</span>" : "") + "</button>").join("") + "</nav>"
+    + '<div id="isi">' + isi + "</div>";
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => buka(b.dataset.menu));
+}
+function buka(m) {
+  clearTimeout(jeda);
+  sembunyiTip();
+  if (m === "hawk") { location.href = urlHawk(); return; }
+  menu = m;
+  ({ akun: tampilAkun, balon: tampilBalon, darurat: tampilDarurat, perintah: tampilPerintah, audit: tampilAudit, alarm: tampilAlarm, user: tampilUser, saya: tampilSaya }[m] || tampilAkun)();
+}
+
+// ---------- akun ----------
+function statusAkun(a) {
+  const k = R.komp.find(x => x.k === a.komp) || { ts: 0 }, b = R.batas;
+  const offline = R.kini - k.ts > Math.max(b.offline || 5, 1) * 60, basi = R.kini - k.ts > R.basi;
+  const dd = a.bal > 0 ? Math.max(0, (a.bal - a.eq) / a.bal * 100) : 0;
+  const ml = b.ml > 0 && a.ml > 0 && a.ml < b.ml, ddAlert = b.dd > 0 && dd >= b.dd;
+  return { offline, basi, dd, ml, ddAlert, alert: offline || ml || ddAlert };
+}
+async function muatRingkas() {
+  R = await api("/api/ringkas");
+  saya = R.user;
+}
+async function tampilAkun() {
+  try { await muatRingkas(); } catch (e) { if (e.message !== "login") kerangka('<div class="card err">' + esc(e.message) + "</div>"); return; }
+  gambarAkun();
+  jeda = setTimeout(() => { if (menu === "akun" && !document.hidden && !$("laci")) tampilAkun(); else jadwalUlang(); }, 10000);
+}
+function jadwalUlang() {
+  clearTimeout(jeda);
+  jeda = setTimeout(() => { const f = { akun: tampilAkun, balon: tampilBalon }[menu]; if (f && !document.hidden && !$("laci")) f(); else jadwalUlang(); }, 10000);
+}
+function gambarAkun() {
+  const vpsSemua = [...new Set(R.akun.map(a => a.vps))].sort();
+  let daftar = R.akun.filter(a => (!filter.vps || a.vps === filter.vps) && (!filter.masalah || statusAkun(a).alert)
+    && (!filter.cari || (a.login + " " + a.nama + " " + a.broker).toLowerCase().includes(filter.cari.toLowerCase())));
+  const tot = {};
+  for (const a of daftar.filter(x => !x.lihat)) {
+    const c = akunSen(a) ? "USC" : (a.cur || "?"), t = tot[c] = tot[c] || { bal: 0, eq: 0, fl: 0, n: 0 };
+    t.bal += a.bal; t.eq += a.eq; t.fl += a.fl; t.n++;
+  }
+  let h = '<div class="muted" style="margin-bottom:6px">' + tandaLive() + "</div>"
+    + '<div class="total">' + Object.entries(tot).map(([c, t]) => '<div class="card"><div class="muted">' + esc(c) + " · " + t.n + ' akun</div>Equity <b>' + uang(t.eq)
+    + '</b><div class="muted">Balance ' + uang(t.bal) + ' · Floating <span class="' + (t.fl >= 0 ? "pos" : "neg") + '">' + tanda(t.fl) + "</span></div></div>").join("") + "</div>";
+  h += '<div class="baris" style="margin:10px 0"><select id="fvps" style="width:auto"><option value="">Semua VPS</option>'
+    + vpsSemua.map(v => '<option' + (v === filter.vps ? " selected" : "") + ">" + esc(v) + "</option>").join("") + "</select>"
+    + '<input id="fcari" class="isi" placeholder="Cari akun / nama / broker" value="' + esc(filter.cari) + '" style="flex:1 1 160px">'
+    + '<label class="baris"><input id="fmasalah" type="checkbox"' + (filter.masalah ? " checked" : "") + "> Masalah saja</label></div>";
+  const kompDaftar = R.komp.filter(k => !filter.vps || k.nama === filter.vps);
+  for (const k of kompDaftar) {
+    const isi = daftar.filter(a => a.komp === k.k);
+    if (!isi.length && (filter.cari || filter.masalah)) continue;
+    const mati = R.kini - k.ts > Math.max(R.batas.offline || 5, 1) * 60;
+    h += '<div class="vpsjudul"><span class="titik' + (mati ? " mati" : "") + '"></span>' + esc(k.nama || "VPS " + k.k.slice(0, 4))
+      + ' <span class="muted">· ' + isi.length + " akun · data " + jamWIB(k.ts, true) + " WIB" + (k.lihat ? " · akun bersama (hanya lihat)" : k.v < 2 ? " · EA lama (hanya lihat)" : "") + "</span></div>";
+    h += '<div class="grid">' + isi.map(kartu).join("") + "</div>";
+  }
+  if (!R.komp.length) h += '<div class="card">Belum ada data dari VPS mana pun. Pastikan EA hawk versi baru terpasang dan tujuan dashboard-nya diarahkan ke server ini.</div>';
+  kerangka(h);
+  $("fvps").onchange = e => { filter.vps = e.target.value; gambarAkun(); };
+  $("fcari").oninput = e => { filter.cari = e.target.value; clearTimeout(gambarAkun.t); gambarAkun.t = setTimeout(() => { gambarAkun(); $("fcari").focus(); $("fcari").setSelectionRange(9999, 9999); }, 400); };
+  $("fmasalah").onchange = e => { filter.masalah = e.target.checked; gambarAkun(); };
+  document.querySelectorAll(".akun").forEach(el => el.onclick = () => detailAkun(el.dataset.login));
+}
+function kartu(a) {
+  const st = statusAkun(a);
+  return '<div class="card akun' + (st.alert ? " alert" : "") + (st.basi ? " basi" : "") + '" data-login="' + esc(a.login) + '">'
+    + '<div class="baris"><b class="isi">' + esc(a.nama || a.login) + "</b>"
+    + (a.demo ? '<span class="badge">DEMO</span>' : '<span class="badge hijau">REAL</span>') + (a.lihat ? '<span class="badge">HANYA LIHAT</span>' : "")
+    + (st.offline ? '<span class="badge merah">OFFLINE</span>' : "") + (st.ml ? '<span class="badge merah">ML ' + Math.round(a.ml) + "%</span>" : "")
+    + (st.ddAlert ? '<span class="badge merah">DD ' + st.dd.toFixed(1) + "%</span>" : "") + "</div>"
+    + '<div class="muted">' + esc(a.login) + " · " + esc(a.broker) + " · " + esc(a.cur) + "</div>"
+    + '<div class="angka"><span>Equity <b>' + uang(a.eq) + "</b></span><span>Balance " + uang(a.bal) + "</span>"
+    + '<span>Floating <b class="' + (a.fl >= 0 ? "pos" : "neg") + '">' + tanda(a.fl) + "</b></span><span>ML " + (a.ml > 0 ? Math.round(a.ml) + "%" : "-") + "</span>"
+    + "<span>Posisi " + a.npos + " · " + a.lot.toFixed(2) + " lot</span><span>DD " + st.dd.toFixed(1) + "%</span></div></div>";
+}
+
+// ---------- balon (gelembung melayang) ----------
+// Kotak per VPS, tinggi balon = floating persen dari balance. Besar = balance (akun cent /100), garis merah = masalah, pudar = data basi.
+const ringkasAngka = x => { const a = Math.abs(x); return (x < 0 ? "-" : "") + (a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : a >= 1e4 ? (a / 1e3).toFixed(1) + "K" : a.toFixed(a >= 100 ? 0 : 2)); };
+const gerak = {};
+// Garis air balon = modal masuk (deposit − withdraw, EA V-81226+); floating = batang hijau naik / merah turun di samping balon. Sama dengan dashboard hawk.
+const garisAir = "awal";
+let flMaksSvg = 1;
+const pnlBalon = (a, garis = garisAir) => garis === "awal" ? (a.modal === null || a.modal === undefined ? null : a.eq - a.modal) : a.fl;
+const satuanAkun = a => (akunSen(a) ? "USC" : String(a.cur || "USD").toUpperCase());
+function uangPendek(x) {
+  const m = Math.abs(x), t = x > 0 ? "+" : x < 0 ? "-" : "";
+  return m < 0.005 ? "0" : t + (m >= 1e6 ? (m / 1e6).toFixed(2) + "M" : m >= 1e4 ? (m / 1e3).toFixed(1) + "K" : m >= 100 ? m.toFixed(0) : m.toFixed(2));
+}
+const teksPnl = (a, garis = garisAir) => { const v = pnlBalon(a, garis); return v === null ? "modal ?" : uangPendek(v) + " " + satuanAkun(a); };
+let animBalon = 0, waktuBalon = 0, ukuranBalon = { W: 360, H: 400 };
+async function tampilBalon() {
+  try { await muatRingkas(); } catch (e) { if (e.message !== "login") kerangka('<div class="card err">' + esc(e.message) + "</div>"); return; }
+  gambarBalon();
+  jadwalUlang();
+}
+// Bola 3D: gradien radial per warna (terang di kiri atas, gelap di tepi), kilap putih, pantulan lembut di dasar, dan bayangan jatuh.
+const PALET_VPS = [[270, 60, 50], [28, 85, 50], [46, 80, 42], [325, 70, 55], [178, 65, 36], [24, 45, 36], [300, 55, 42], [0, 0, 50]];
+const hslV = ([h, s, l], dl = 0) => "hsl(" + h + "," + s + "%," + Math.max(8, Math.min(88, l + dl)) + "%)";
+const DEFS_BOLA = "<defs>" + PALET_VPS.map((p, i) => '<radialGradient id="vps-' + i + '" cx="36%" cy="30%" r="74%" fx="32%" fy="26%" gradientUnits="objectBoundingBox">'
+    + '<stop offset="0%" stop-color="' + hslV(p, 18) + '"/><stop offset="55%" stop-color="' + hslV(p) + '"/><stop offset="100%" stop-color="' + hslV(p, -16) + '"/></radialGradient>').join("")
+  + '<radialGradient id="bola-kilap" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff" stop-opacity=".95"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+  + '<radialGradient id="bola-pantul" cx="50%" cy="100%" r="60%"><stop offset="0%" stop-color="#fff" stop-opacity=".28"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+  + '<filter id="bola-bayang" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".5"/></filter></defs>';
+// Warna VPS mengikuti urutan nama, sama dengan Mini App.
+const petaVPS = () => { const p = {}; [...new Set(R.akun.map(a => a.vps || ""))].sort((x, y) => x.localeCompare(y)).forEach((v, i) => { p[v] = i; }); return p; };
+const angka2 = x => (+x).toFixed(2);
+function isiBalon(b, pv) {
+  const a = b.a, st = b.st, r = b.r;
+  const nama = String(a.nama || a.login), muat = Math.max(4, Math.floor(r / 3.6));
+  const f1 = Math.max(10, Math.min(20, r / 3.4)), f2 = Math.max(9, Math.min(16, r / 3.6));
+  const potong = nama.length > muat ? nama.slice(0, muat - 1) + "…" : nama;
+  const nomor = pv[a.vps || ""] || 0, iv = nomor % PALET_VPS.length;
+  const kb = "kb" + String(a.login).replace(/[^0-9A-Za-z]/g, "");
+  const teks = (r >= 46
+    ? '<text y="' + (f1 * 0.15).toFixed(1) + '" font-size="' + f1.toFixed(1) + '" font-weight="600">' + esc(potong) + "</text>"
+      + '<text y="' + (f1 * 0.15 + f2 * 1.25).toFixed(1) + '" font-size="' + f2.toFixed(1) + '">' + esc(ringkasAngka(a.eq)) + "</text>"
+      + '<text y="' + (f1 * 0.15 + f2 * 2.45).toFixed(1) + '" font-size="' + f2.toFixed(1) + '" opacity=".9">' + esc(teksPnl(a)) + "</text>"
+    : '<text y="' + (-f2 * 0.15).toFixed(1) + '" font-size="' + f2.toFixed(1) + '" font-weight="600">' + esc(potong) + "</text>"
+      + '<text y="' + (f2 * 0.95).toFixed(1) + '" font-size="' + (f2 * 0.9).toFixed(1) + '">' + esc(ringkasAngka(a.eq)) + "</text>"
+      + '<text y="' + (f2 * 1.95).toFixed(1) + '" font-size="' + Math.max(8, f2 * 0.85).toFixed(1) + '" opacity=".9">' + esc(teksPnl(a)) + "</text>");
+  return '<path d="M-4,' + angka2(r * 1.08) + 'L4,' + angka2(r * 1.08) + 'L0,' + angka2(r * 1.24) + 'Z" fill="url(#vps-' + iv + ')"/>'
+    + '<path d="M0,' + angka2(r * 1.24) + 'Q-5,' + angka2(r * 1.5) + ' 0,' + angka2(r * 1.75) + '" fill="none" stroke="#ffffff66"/>'
+    + '<clipPath id="' + kb + '"><ellipse rx="' + angka2(r) + '" ry="' + angka2(r * 1.1) + '"/></clipPath>'
+    + '<ellipse rx="' + angka2(r) + '" ry="' + angka2(r * 1.1) + '" fill="url(#vps-' + iv + ')" filter="url(#bola-bayang)"' + (st.alert ? ' stroke="#ff5252" stroke-width="3"' : "") + '/>'
+    + '<g clip-path="url(#' + kb + ')" style="pointer-events:none">'
+    + '<circle r="' + (r * 0.96).toFixed(1) + '" fill="url(#bola-pantul)"/>'
+    + '<ellipse rx="' + (r * 0.34).toFixed(1) + '" ry="' + (r * 0.2).toFixed(1) + '" transform="translate(' + (-r * 0.36).toFixed(1) + "," + (-r * 0.46).toFixed(1)
+    + ') rotate(-35)" fill="url(#bola-kilap)" opacity=".75"/>'
+    + '<circle r="' + Math.max(1.5, r * 0.06).toFixed(1) + '" cx="' + (-r * 0.3).toFixed(1) + '" cy="' + (-r * 0.45).toFixed(1) + '" fill="#fff" opacity=".9"/></g>'
+    + '<g fill="#fff" text-anchor="middle" style="pointer-events:none;paint-order:stroke" stroke="rgba(0,0,0,.35)" stroke-width="2.5" stroke-linejoin="round">' + teks
+    + "</g>" + batangFloating(a, r);
+}
+// Batang floating di kanan balon: hijau naik = untung, merah turun = rugi; setinggi badan balon (1,1 r) = floating terbesar di layar (USD, cent /100).
+function batangFloating(a, r) {
+  const v = akunSen(a) ? a.fl / 100 : a.fl;
+  if (Math.abs(a.fl) < 0.005) return "";
+  const h = 1.1 * r * Math.max(0.08, Math.abs(v) / flMaksSvg);
+  return '<rect x="' + angka2(r + 3) + '" y="' + angka2(v > 0 ? -h : 0) + '" width="6" height="' + angka2(h) + '" rx="3" fill="' + (v > 0 ? "#3ccf7a" : "#ff5a5f")
+    + '" stroke="rgba(0,0,0,.35)" style="pointer-events:none"/>';
+}
+// Info detail akun di dekat kursor (mouse saja). Daftar Hawk per chart dari /api/d2 (data dashboard yang sama dengan halaman /hawk), dimuat saat
+// pertama kali mouse di atas balon dan disegarkan paling sering tiap 10 detik.
+const tipHawk = { t: 0, muat: false, per: {} };
+async function bukaData(d) {
+  const s = atob(d.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((d.length + 3) % 4)), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate"))).text();
+}
+async function muatTipHawk() {
+  if (tipHawk.muat || Date.now() - tipHawk.t < 10000 || typeof DecompressionStream === "undefined") return;
+  tipHawk.muat = true;
+  try {
+    const j = await api("/api/d2", {}), per = {};
+    for (const x of [...(j.komp || []), ...(j.bersama || [])]) {
+      let teks;
+      try { teks = typeof x.teks === "string" ? x.teks : await bukaData(x.d); } catch (e) { continue; }
+      for (const b of teks.split("\n")) {
+        const f = b.split("|");
+        if (f[0] === "S" && f.length >= 5) { const c = per[f[1]] = per[f[1]] || []; if (!c.some(z => z.sym === f[2])) c.push({ sym: f[2], tp: f[4], versi: f[5] || "", hawk: [] }); }
+        else if (f[0] === "W" && f.length >= 32) {
+          const c = (per[f[1]] = per[f[1]] || []), ch = c.find(z => z.sym === f[2]) || (c.push({ sym: f[2], tp: "0", versi: "", hawk: [] }), c[c.length - 1]);
+          const np = f.length >= 40 ? 26 : f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18;
+          ch.hawk.push({ no: f[3], tipe: f[4], jatah: np >= 26 ? +f[9 + 24] : -1, npos: +f[9 + np], lot: +f[10 + np], profit: +f[11 + np], lvl: +f[12 + np], npnd: +f[13 + np] });
+        }
+      }
+    }
+    tipHawk.per = per; tipHawk.t = Date.now();
+  } catch (e) {} finally { tipHawk.muat = false; }
+}
+function isiTip(a) {
+  const st = statusAkun(a), u = " " + satuanAkun(a), awal = pnlBalon(a, "awal"), baris = (k, v) => "<span>" + k + "</span><span>" + v + "</span>";
+  const warna = x => '<span class="' + (x >= 0 ? "pos" : "neg") + '">' + tanda(x) + u + "</span>";
+  let h = '<b class="j">' + esc(a.nama || a.login) + "</b> · " + esc(a.login) + " · " + (a.demo ? "DEMO" : "REAL") + (a.lihat ? " · hanya lihat" : "")
+    + '<div class="g">' + baris("VPS", esc(a.vps || "-")) + baris("Broker", esc(a.broker || "-") + " · " + esc(a.cur || "") + (akunSen(a) ? " (cent)" : ""))
+    + baris("Balance", uang(a.bal) + u) + baris("Equity", uang(a.eq) + u) + baris("Floating", warna(a.fl))
+    + baris("Modal masuk", awal === null ? "belum ada (EA lama)" : uang(a.modal) + u) + baris("Sejak awal", awal === null ? "-" : warna(awal))
+    + baris("Drawdown", st.dd.toFixed(2) + "%") + baris("Margin level", a.ml > 0 ? uang(a.ml) + "%" : "-")
+    + baris("Posisi", (a.npos || 0) + " · " + (+a.lot || 0).toFixed(2) + " lot")
+    + baris("Data", a.ts ? jamWIB(a.ts, true) + " WIB" : "-") + baris("Status", st.alert ? '<span class="neg">' + [st.offline ? "VPS offline" : "", st.ml ? "margin rendah" : "", st.ddAlert ? "drawdown tinggi" : ""].filter(Boolean).join(", ") + "</span>" : '<span class="pos">normal</span>') + "</div>";
+  const chart = tipHawk.per[a.login];
+  if (!chart) h += '<div class="h muted">' + (a.simbol && a.simbol.length ? "Chart: " + esc(a.simbol.join(", ")) + " · " : "") + "memuat daftar Hawk...</div>";
+  else for (const c of chart) {
+    h += '<div class="h"><b>' + esc(c.sym) + "</b> · TP LS Kendali " + esc(c.tp === "0" ? "kosong" : c.tp) + (c.versi ? " · EA " + esc(c.versi.replace(/^\(c\)\s*hawk\s*/i, "")) : "") + (c.hawk.length ? "" : " · tanpa Hawk");
+    for (const w of c.hawk.slice(0, 10))
+      h += "<br>Hawk " + esc(w.no) + " " + esc(w.tipe) + (w.jatah >= 0 ? " · jatah " + w.jatah + "%" : "") + " · "
+        + (w.npos ? w.npos + " pos " + w.lot.toFixed(2) + " lot L" + w.lvl + ' <span class="' + (w.profit >= 0 ? "pos" : "neg") + '">' + tanda(w.profit) + "</span>" : "tanpa posisi")
+        + (w.npnd ? " · " + w.npnd + " pending" : "");
+    if (c.hawk.length > 10) h += "<br>... " + (c.hawk.length - 10) + " Hawk lain";
+    h += "</div>";
+  }
+  return h + '<div class="h muted">Klik untuk detail dan grafik.</div>';
+}
+let tipTerakhir = null;
+function tampilTip(login, x, y) {
+  const a = R && R.akun.find(z => z.login === login);
+  if (!a) return sembunyiTip();
+  tipTerakhir = { login, x, y };
+  if (!tipHawk.per[login] || Date.now() - tipHawk.t > 10000) muatTipHawk().then(() => { if (tipTerakhir && tipTerakhir.login === login && $("tipbalon").style.display === "block") tampilTip(login, tipTerakhir.x, tipTerakhir.y); });
+  let t = $("tipbalon");
+  if (!t) { t = document.createElement("div"); t.id = "tipbalon"; t.className = "tipbalon"; document.body.appendChild(t); }
+  t.innerHTML = isiTip(a);
+  t.style.display = "block";
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.max(4, x + 16 + w > innerWidth ? x - w - 12 : x + 16) + "px";
+  t.style.top = Math.max(4, Math.min(innerHeight - h - 4, y + 12)) + "px";
+}
+function sembunyiTip() { tipTerakhir = null; const t = $("tipbalon"); if (t) t.style.display = "none"; }
+// TATA-BALON-AWAL (sama persis dengan Dashboard\index.html; dicek Tests\dashboard-tests.mjs)
+// Tata letak balon: grup = [{v, akun: [{id, bal, pct}]}] urut nama VPS. Lebar kotak VPS sebanding jumlah akunnya (minimal 2 sel), kotak dibungkus
+// ke baris berikut bila tidak muat. Akun yang tidak muat satu deret disusun beberapa lapis; tiap lapis punya garis air sendiri (floating 0%):
+// untung = seluruh balon (sampai simpulnya) di atas garis, rugi = seluruh balon di bawah garis, tepat 0 = balon di tengah garis; makin besar
+// PnL (pct = nilai USD garis air terpilih, dibanding skala ± terbesar dibulatkan 1/2/2,5/5 × 10^n) makin jauh dari garis. Besar balon sebanding akar balance (minimal 75% ukuran terbesar).
+function tataBalon(grup, W) {
+  const kecil = W < 600, sel = kecil ? 84 : 104, lapisH = kecil ? 210 : 240, gap = 8, kepala = 14;
+  const maksKol = Math.max(1, Math.floor((W - 2 * gap) / sel));
+  const semua = grup.flatMap(g => g.akun);
+  const terbesar = Math.max(1, ...semua.map(a => Math.abs(a.pct || 0))), dasar = Math.pow(10, Math.floor(Math.log10(terbesar)));
+  const skala = [1, 2, 2.5, 5, 10].map(k => k * dasar).find(x => x >= terbesar - 1e-9);
+  const balMaks = Math.max(1e-9, ...semua.map(a => a.bal || 0));
+  const baris = [];
+  let cur = [], pakai = gap;
+  for (const g of grup) {
+    const mau = Math.min(W - 2 * gap, Math.max(2 * sel, Math.min(g.akun.length, maksKol) * sel));
+    if (cur.length && pakai + mau + gap > W) { baris.push(cur); cur = []; pakai = gap; }
+    cur.push({ g, mau }); pakai += mau + gap;
+  }
+  if (cur.length) baris.push(cur);
+  const kotak = {}, posisi = {};
+  let top = gap + 4;
+  for (const br of baris) {
+    const jumlah = br.reduce((s, x) => s + x.mau, 0), ruang = W - gap * (br.length + 1);
+    let left = gap, tinggi = 0;
+    for (const x of br) {
+      const n = Math.max(1, x.g.akun.length), width = ruang * x.mau / jumlah;
+      const lapis = Math.ceil(n / Math.max(1, Math.min(n, Math.floor(width / sel)))), kol = Math.ceil(n / lapis);
+      kotak[x.g.v] = { left, top, width, kol, lapis: lapis };
+      tinggi = Math.max(tinggi, kepala + lapis * lapisH);
+      left += width + gap;
+    }
+    for (const x of br) {
+      const t = kotak[x.g.v], n = x.g.akun.length, lh = (tinggi - kepala) / t.lapis;
+      t.height = tinggi;
+      const rMaks = Math.min(lh * 0.13, t.width / t.kol * 0.42);
+      // Zona untung: badan + simpul (1,15r + 10) di atas garis; zona rugi: badan (1,15r + 2) di bawah garis dan tali (1,8r) tetap di dalam lapis.
+      // Garis air diletakkan supaya jarak naik = jarak turun.
+      t.lapis = Array.from({ length: t.lapis }, (_, j) => {
+        const atas = top + kepala + j * lh, bawah = atas + lh, air = (atas + bawah) / 2 + (8 - 0.65 * rMaks) / 2;
+        return { top: atas, height: lh, air, naik: Math.max(0, air - atas - 2.3 * rMaks - 14), turun: Math.max(0, bawah - air - 2.95 * rMaks - 6) };
+      });
+      x.g.akun.forEach((a, i) => {
+        const j = Math.floor(i / t.kol), c = i % t.kol, isi = Math.min(t.kol, n - j * t.kol), L = t.lapis[j];
+        const p = Math.min(1, Math.abs(a.pct || 0) / skala), r = rMaks * Math.max(0.75, Math.sqrt((a.bal || 0) / balMaks));
+        const y = !(a.pct > 0 || a.pct < 0) ? L.air : a.pct > 0 ? L.air - 1.15 * r - 10 - p * L.naik : L.air + 1.15 * r + 2 + p * L.turun;
+        posisi[a.id] = { x: t.left + t.width * (c + 0.5) / isi, y, r, lapis: j };
+      });
+    }
+    top += tinggi + gap + 4;
+  }
+  return { kotak, posisi, skala, H: top };
+}
+// TATA-BALON-AKHIR
+function gambarBalon() {
+  const daftar = R.akun.filter(a => (!filter.vps || a.vps === filter.vps) && !(filter.tanpaDemo && a.demo)).map(a => {
+    const st = statusAkun(a), bagi = akunSen(a) ? 100 : 1;
+    return { a, st, nilai: Math.max(a.bal, 0) / bagi };
+  });
+  if (!$("balon") || menu !== "balon") {
+    const vpsSemua = [...new Set(R.akun.map(a => a.vps))].sort((x, y) => x.localeCompare(y)), pv0 = petaVPS();
+    kerangka('<div class="baris" style="margin:10px 0"><select id="bvps" style="width:auto"><option value="">Semua VPS</option>'
+      + vpsSemua.map(v => '<option' + (v === filter.vps ? " selected" : "") + ">" + esc(v) + "</option>").join("") + "</select>"
+      + '<label class="baris"><input id="bdemo" type="checkbox"' + (filter.tanpaDemo ? " checked" : "") + "> Tanpa demo</label>"
+      + (document.fullscreenEnabled ? '<button class="ghost kecil" id="bpenuh">Layar penuh</button>' : "")
+      + '<span class="muted isi">Kotak = VPS · garis air = <b>modal masuk</b> (deposit − withdraw): balon di atas = untung sejak awal, di bawah = rugi sejak awal ("modal ?" = EA belum V-81226)'
+      + ' · batang di samping balon = floating: <b class="pos">hijau naik</b> = sedang untung, <b class="neg">merah turun</b> = sedang rugi · makin jauh / panjang = makin besar USD · besar balon = balance (akun cent /100) · '
+      + "garis merah = bermasalah · klik balon untuk detail</span></div>"
+      + (vpsSemua.length > 1 ? '<div class="baris" style="margin:0 0 8px;gap:4px 12px;font-size:13px">' + vpsSemua.map(v => '<span style="display:inline-flex;align-items:center;gap:5px">'
+        + '<svg width="15" height="15" viewBox="-1.3 -1.3 2.6 2.6" style="overflow:visible"><ellipse rx="1" ry="1.1" fill="' + hslV(PALET_VPS[(pv0[v || ""] || 0) % PALET_VPS.length]) + '"/></svg>' + esc(v || "-") + "</span>").join("") + "</div>" : "")
+      + '<div id="bwadah" class="card" style="padding:0;overflow:hidden"><svg id="balon" style="width:100%;height:min(70vh,640px);display:block"></svg></div>'
+      + '<p class="muted" id="bket"></p>');
+    $("bvps").onchange = e => { filter.vps = e.target.value; $("balon").remove(); gambarBalon(); };
+    $("bdemo").onchange = e => { filter.tanpaDemo = e.target.checked; $("balon").remove(); gambarBalon(); };
+    if ($("bpenuh")) $("bpenuh").onclick = () => $("bwadah").requestFullscreen().catch(() => {});
+  }
+  const svg = $("balon");
+  const W = Math.max(200, svg.clientWidth);
+  const namaVps = [...new Set(daftar.map(b => b.a.vps || ""))].sort((x, y) => x.localeCompare(y));
+  const tata = tataBalon(namaVps.map(v => ({ v, akun: daftar.filter(b => (b.a.vps || "") === v).sort((p, q) => String(p.a.login).localeCompare(String(q.a.login)))
+    .map(b => ({ id: b.a.login, bal: b.nilai, pct: (v => v === null || Math.abs(v) < 0.005 ? 0 : akunSen(b.a) ? v / 100 : v)(pnlBalon(b.a)) })) })), W);
+  const H = Math.max(280, Math.min(innerHeight * 0.7, 640), tata.H);
+  svg.style.height = H + "px";
+  ukuranBalon = { W, H };
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const ada = new Set();
+  for (const b of daftar) {
+    const k = b.a.login, p = tata.posisi[k];
+    b.r = p.r;
+    ada.add(k);
+    let g = gerak[k];
+    if (!g) g = gerak[k] = { x: p.x, y: p.y, fase: Math.random() * Math.PI * 2 };
+    g.r = p.r; g.tx = p.x; g.ty = p.y;
+    if (Math.abs(g.x - p.x) > 40) g.x = p.x;
+  }
+  for (const k of Object.keys(gerak)) if (!ada.has(k)) delete gerak[k];
+  daftar.sort((p, q) => q.r - p.r);
+  flMaksSvg = Math.max(0.01, ...daftar.map(b => Math.abs(akunSen(b.a) ? b.a.fl / 100 : b.a.fl)));
+  const pv = petaVPS();
+  svg.innerHTML = DEFS_BOLA + namaVps.map(v => {
+    const t = tata.kotak[v], judul = (v || "-") + " · " + daftar.filter(b => (b.a.vps || "") === v).length + " akun · skala ±" + tata.skala + " USD", lj = Math.min(t.width - 24, judul.length * 6.6 + 16);
+    return '<g class="kotak-vps" data-vps="' + esc(v) + '"><rect x="' + t.left + '" y="' + t.top + '" width="' + t.width + '" height="' + t.height + '" rx="12" fill="#111b2b" stroke="#6b809b"/>'
+      + t.lapis.map((L, j) => '<rect x="' + (t.left + 1) + '" y="' + L.air + '" width="' + (t.width - 2) + '" height="' + (L.top + L.height - L.air) + '" fill="#175d7d55"/>'
+        + '<path d="M' + t.left + ',' + L.air + 'H' + (t.left + t.width) + '" stroke="#80d6ee" stroke-width="2"/>'
+        + (j ? '<path d="M' + (t.left + 8) + ',' + L.top + 'H' + (t.left + t.width - 8) + '" stroke="#6b809b88" stroke-dasharray="4 4"/>' : "")
+        + '<text x="' + (t.left + 3) + '" y="' + (L.air + 10) + '" fill="#a9e8ff" font-size="9" opacity=".8">' + (garisAir === "awal" ? "modal" : "floating 0") + "</text>").join("")
+      + '<rect x="' + (t.left + 12) + '" y="' + (t.top - 9) + '" width="' + lj + '" height="18" rx="8" fill="#1c1c1d" stroke="#6b809b"/>'
+      + '<text x="' + (t.left + 20) + '" y="' + (t.top + 4) + '" fill="#e9f2ff" font-size="12" font-weight="600">' + esc(judul) + "</text></g>";
+  }).join("") + (daftar.length ? daftar.map(b => {
+    const g = gerak[b.a.login];
+    return '<g class="bl" data-login="' + esc(b.a.login) + '" transform="translate(' + g.x.toFixed(1) + "," + g.y.toFixed(1) + ')" style="cursor:pointer'
+      + (b.st.basi ? ";opacity:.45" : "") + '">' + isiBalon(b, pv) + "</g>";
+  }).join("") : '<text x="' + W / 2 + '" y="' + H / 2 + '" fill="currentColor" text-anchor="middle" opacity=".6">Belum ada akun' + (filter.vps ? " di VPS ini" : "") + ".</text>");
+  svg.querySelectorAll(".bl").forEach(el => {
+    el.onclick = () => { sembunyiTip(); detailAkun(el.dataset.login); };
+    el.onpointerenter = el.onpointermove = e => { if (e.pointerType === "mouse") tampilTip(el.dataset.login, e.clientX, e.clientY); };
+    el.onpointerleave = sembunyiTip;
+  });
+  // Gambar ulang tiap 10 detik mengganti elemen balon: info yang sedang tampil ikut diperbarui; kursor di luar balon = info ditutup.
+  svg.onpointermove = e => { if (!e.target.closest(".bl")) sembunyiTip(); };
+  svg.onpointerleave = sembunyiTip;
+  if (tipTerakhir) tampilTip(tipTerakhir.login, tipTerakhir.x, tipTerakhir.y);
+  $("bket").innerHTML = daftar.length + " akun · " + tandaLive() + ".";
+  if (!animBalon) { waktuBalon = 0; animBalon = requestAnimationFrame(langkahBalon); }
+}
+function langkahBalon(t) {
+  const svg = $("balon");
+  if (!svg || menu !== "balon") { animBalon = 0; return; }
+  const dt = waktuBalon ? Math.min(0.05, (t - waktuBalon) / 1000) : 0;
+  waktuBalon = t;
+  const { W, H } = ukuranBalon, el = [...svg.querySelectorAll(".bl")], b = el.map(e => gerak[e.dataset.login]);
+  for (const g of b) {
+    g.fase += dt;
+    g.x += (g.tx + Math.sin(g.fase) * 2 - g.x) * Math.min(1, dt * 3);
+    g.y += (g.ty - g.y) * Math.min(1, dt * 3);
+  }
+  for (let i = 0; i < b.length; i++) {
+    const g = b[i];
+    el[i].setAttribute("transform", "translate(" + g.x.toFixed(1) + "," + g.y.toFixed(1) + ")");
+  }
+  animBalon = requestAnimationFrame(langkahBalon);
+}
+addEventListener("resize", () => { if (menu === "balon" && R && $("balon")) gambarBalon(); });
+document.addEventListener("fullscreenchange", () => { if (menu === "balon" && R && $("balon")) setTimeout(gambarBalon, 50); });
+// ---------- detail + grafik ----------
+async function detailAkun(login) {
+  const a = R.akun.find(x => x.login === login);
+  if (!a) return;
+  const laci = document.createElement("div");
+  laci.className = "laci"; laci.id = "laci";
+  laci.innerHTML = '<div><div class="baris"><h2 class="isi">' + esc(a.nama || a.login) + '</h2><button class="ghost kecil" id="tutuplaci">Tutup</button></div>'
+    + '<div class="muted">' + esc(a.login) + " · " + esc(a.broker) + " · " + esc(a.vps) + " · " + esc(a.cur) + (a.demo ? " · demo" : " · real") + "</div>"
+    + '<div class="card"><div class="akun" style="cursor:default">' + kartu(a).replace(/^<div[^>]*>/, "").replace(/<\/div>$/, "") + "</div>"
+    + '<div class="muted" style="margin-top:6px">Chart: ' + (a.simbol.length ? esc(a.simbol.join(", ")) : "-") + "</div></div>"
+    + '<div class="baris" id="rentang">' + [[24, "24 jam"], [168, "7 hari"], [720, "30 hari"], [2160, "90 hari"]].map(([j, n]) =>
+      '<button class="kecil ' + (j === rentang ? "" : "ghost") + '" data-jam="' + j + '">' + n + "</button>").join("") + "</div>"
+    + '<div id="grafik"><p class="muted">Memuat grafik...</p></div>'
+    + '<p><a class="tombol" href="' + urlHawk() + '">Kelola Hawk akun ini &rarr;</a></p></div>';
+  document.body.appendChild(laci);
+  const tutup = () => { laci.remove(); jadwalUlang(); };
+  $("tutuplaci").onclick = tutup;
+  laci.onclick = e => { if (e.target === laci) tutup(); };
+  document.querySelectorAll("#rentang button").forEach(b => b.onclick = () => { rentang = +b.dataset.jam; laci.remove(); detailAkun(login); });
+  try {
+    const j = await api("/api/riwayat?login=" + encodeURIComponent(login) + "&jam=" + rentang);
+    $("grafik").innerHTML = j.titik.length < 2 ? '<p class="muted">Riwayat belum cukup (dicatat tiap menit sejak akun ini mengirim data ke server).</p>'
+      : '<div class="legenda"><span style="--w:var(--btn)">Equity</span><span style="--w:var(--edit)">Balance</span></div>' + grafik(j.titik, [[2, "var(--btn)"], [1, "var(--edit)"]], false)
+      + '<div class="legenda" style="margin-top:10px"><span style="--w:var(--green)">Floating</span></div>' + grafik(j.titik, [[3, "var(--green)"]], true);
+  } catch (e) { if (e.message !== "login") $("grafik").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; }
+}
+
+// Grafik garis SVG: titik [t, balance, equity, floating]; seri = [[indeks, warna]]. Floating diberi garis nol.
+function grafik(titik, seri, kecil) {
+  const W = 700, H = kecil ? 120 : 220, kiri = 64, bawah = 20, atas = 8, kanan = 8;
+  const t0 = titik[0][0], t1 = titik[titik.length - 1][0] || t0 + 1;
+  let lo = Infinity, hi = -Infinity;
+  for (const p of titik) for (const [i] of seri) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
+  if (kecil) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const x = t => kiri + (t - t0) / Math.max(1, t1 - t0) * (W - kiri - kanan), y = v => atas + (hi - v) / (hi - lo) * (H - atas - bawah);
+  let s = '<svg class="grafik' + (kecil ? " kecil" : "") + '" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none">';
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4, yy = y(v);
+    s += '<line x1="' + kiri + '" x2="' + (W - kanan) + '" y1="' + yy + '" y2="' + yy + '" stroke="#3a3a3e" stroke-width="1"/>'
+      + '<text x="' + (kiri - 6) + '" y="' + (yy + 4) + '" fill="#9a9a9f" font-size="11" text-anchor="end">' + ringkas(v) + "</text>";
+  }
+  if (kecil && lo < 0 && hi > 0) s += '<line x1="' + kiri + '" x2="' + (W - kanan) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="#9a9a9f" stroke-dasharray="4 4"/>';
+  for (let g = 0; g <= 3; g++) {
+    const t = t0 + (t1 - t0) * g / 3;
+    s += '<text x="' + x(t) + '" y="' + (H - 4) + '" fill="#9a9a9f" font-size="11" text-anchor="' + (g === 0 ? "start" : g === 3 ? "end" : "middle") + '">' + jamWIB(t, rentang > 24) + "</text>";
+  }
+  for (const [i, w] of seri) s += '<polyline fill="none" stroke="' + w + '" stroke-width="2" vector-effect="non-scaling-stroke" points="'
+    + titik.map(p => x(p[0]).toFixed(1) + "," + y(p[i]).toFixed(1)).join(" ") + '"/>';
+  return s + "</svg>";
+}
+function ringkas(v) {
+  const m = Math.abs(v), t = v < 0 ? "-" : "";
+  return m >= 1e6 ? t + (m / 1e6).toFixed(2) + "M" : m >= 1e4 ? t + (m / 1e3).toFixed(1) + "K" : t + m.toFixed(m >= 100 ? 0 : 2);
+}
+
+// ---------- darurat ----------
+const AKSI = {
+  standby: { judul: "Standby semua", kata: "STANDBY", warna: "bahaya", ket: "TP kendali 9999 di semua chart: hawk berhenti membuka/mengubah order; posisi yang ada tetap dijaga exit-nya." },
+  tutup: { judul: "Tutup semua", kata: "TUTUP", warna: "bahaya", ket: "TP kendali 8 di semua chart: semua posisi dan pending semua Hawk ditutup (close by dulu). Hawk tetap jalan dan bisa membuka siklus baru, jadi standby dulu bila ingin benar-benar berhenti." },
+  lanjut: { judul: "Batalkan standby", kata: "LANJUT", warna: "", ket: "TP kendali dikosongkan (0): standby berakhir, hawk berjalan normal lagi." },
+};
+async function tampilDarurat() {
+  try { await muatRingkas(); } catch (e) { return; }
+  const vps = R.komp.filter(k => !k.lihat).map(k => k.nama || "VPS " + k.k.slice(0, 4));
+  kerangka('<div class="card"><h2>&#x1F6A8; Tombol darurat</h2><div class="muted">Berlaku untuk semua akun dan semua chart di VPS yang dipilih (dalam hak akses Anda). '
+    + "Perintah diambil EA paling lama ±10 detik; VPS yang offline atau EA-nya belum versi baru dilewati.</div>"
+    + '<div class="pilih"><label><input type="checkbox" id="dsemua" checked> <b>Semua VPS</b></label>'
+    + vps.map((v, i) => '<label><input type="checkbox" class="dvps" value="' + esc(v) + '" checked> ' + esc(v) + "</label>").join("") + "</div></div>"
+    + Object.entries(AKSI).map(([k, a]) => '<div class="card"><div class="baris"><div class="isi"><b>' + a.judul + '</b><div class="muted">' + a.ket + "</div></div>"
+      + '<button class="' + a.warna + '" data-aksi="' + k + '">' + a.judul + "</button></div></div>").join("") + '<div id="dhasil"></div>');
+  $("dsemua").onchange = e => document.querySelectorAll(".dvps").forEach(c => c.checked = e.target.checked);
+  document.querySelectorAll(".dvps").forEach(c => c.onchange = () => $("dsemua").checked = [...document.querySelectorAll(".dvps")].every(x => x.checked));
+  document.querySelectorAll("[data-aksi]").forEach(b => b.onclick = () => darurat(b.dataset.aksi));
+}
+async function darurat(aksi) {
+  const a = AKSI[aksi], semua = $("dsemua").checked, pilih = [...document.querySelectorAll(".dvps:checked")].map(c => c.value);
+  if (!semua && !pilih.length) { await kabar("Darurat", "Pilih minimal satu VPS."); return; }
+  const ketik = await tanya(a.judul, a.judul + " untuk " + (semua ? "SEMUA VPS" : pilih.join(", ")) + ".\n\n" + a.ket + "\n\nKetik " + a.kata + " untuk melanjutkan:",
+    { ketik: a.kata, tombol: a.judul, bahaya: !!a.warna });
+  if (ketik === null) return;
+  if (ketik.trim().toUpperCase() !== a.kata) { await kabar("Darurat", "Konfirmasi tidak cocok; tidak ada yang dikirim."); return; }
+  try {
+    const j = await api("/api/darurat", { aksi, konfirmasi: ketik, vps: semua ? [] : pilih });
+    $("dhasil").innerHTML = '<div class="card ok">' + a.judul + " terkirim ke " + j.komp + " VPS (" + j.baris + " chart)."
+      + (j.lewat.length ? '<div class="err">Dilewati: ' + esc(j.lewat.join(", ")) + "</div>" : "") + "</div>";
+  } catch (e) { if (e.message !== "login") $("dhasil").innerHTML = '<div class="card err">Gagal: ' + esc(e.message) + "</div>"; }
+}
+
+// ---------- perintah ketik ----------
+// Sama dengan mengetik di channel @perintahHawk: server meneruskan teks ke channel (relay /d6, bot bantuan) dan semua EA menjalankannya seperti
+// postingan Telegram. Operator hanya "@{nomor akun}" dalam lingkupnya; admin semua sasaran.
+const CONTOH_PERINTAH = [
+  ["@all lapor", "semua akun mengirim laporan ke grup"],
+  ["@all ss", "semua chart mengirim screenshot ke grup"],
+  ["@demo lapor", "hanya akun demo (@real = akun real)"],
+  ["@12345678 lapor", "satu akun"],
+  ["@12345678 XAUUSD 9999", "standby satu akun + simbol"],
+  ["@12345678 XAUUSD 0", "batalkan standby / TP kendali"],
+  ["@all XAUUSD 9999", "standby semua akun"],
+  ["@12345678 327 maxLevel 10", "ubah parameter Hawk 327"],
+  ["@12345678 tutup 3278", "tutup seri Hawk 3278"],
+];
+let teksPerintah = "";
+function tampilPerintah() {
+  const admin = saya.peran === "admin";
+  kerangka('<div class="card"><h2>&#x2328;&#xFE0F; Perintah ketik</h2><div class="muted">Sama persis dengan mengetik di channel Telegram @perintahHawk: teks diposting ke '
+    + "channel dan semua EA menjalankannya. Satu perintah per baris, diawali @. " + (admin ? "Admin: semua sasaran (@all, @demo, @real, nama, VPS, nomor akun)."
+    : "Operator: hanya @nomor akun milik Anda.") + "</div>"
+    + '<textarea id="pteks" rows="6" autocapitalize="off" autocomplete="off" spellcheck="false" style="margin-top:8px" placeholder="@all lapor">' + esc(teksPerintah) + "</textarea>"
+    + '<div class="baris" style="margin-top:8px"><button id="pkirim">Kirim ke channel</button><span class="muted isi">Hasil lapor / ss dikirim bot ke grup laporan Telegram.</span></div>'
+    + '<div id="phasil"></div></div>'
+    + '<div class="card"><h2>Contoh</h2><div class="lebar"><table>' + CONTOH_PERINTAH.map(([p, k]) => '<tr><td><a href="#" class="mono" data-contoh="' + esc(p) + '">' + esc(p)
+      + '</a></td><td class="muted">' + esc(k) + "</td></tr>").join("") + '</table></div><div class="muted">Ketuk contoh untuk memasukkannya ke kotak. Daftar lengkap: /help di bot bantuan.</div></div>'
+    + '<div class="card"><h2>Terkirim terakhir</h2><div id="priwayat" class="muted">Memuat...</div></div>');
+  const kotak = $("pteks");
+  kotak.oninput = () => { teksPerintah = kotak.value; };
+  document.querySelectorAll("[data-contoh]").forEach(a => a.onclick = e => {
+    e.preventDefault();
+    kotak.value = (kotak.value.trim() ? kotak.value.replace(/\s*$/, "\n") : "") + a.dataset.contoh;
+    teksPerintah = kotak.value;
+    kotak.focus();
+  });
+  $("pkirim").onclick = kirimPerintah;
+  muatRiwayatPerintah();
+}
+async function kirimPerintah() {
+  const teks = $("pteks").value.split("\n").map(b => b.trim()).filter(Boolean).join("\n");
+  if (!teks) return;
+  const n = teks.split("\n").length;
+  if (await tanya("Kirim ke channel", "Kirim " + n + " baris ke channel @perintahHawk?\n\n" + teks, { tombol: "Kirim" }) === null) return;
+  const tombol = $("pkirim");
+  tombol.disabled = true;
+  try {
+    const j = await api("/api/perintah", { teks });
+    $("phasil").innerHTML = '<div class="ok">Terkirim ke channel (postingan #' + j.id + ", " + j.baris + " baris). EA menjalankannya dalam beberapa detik.</div>";
+    teksPerintah = "";
+    $("pteks").value = "";
+    muatRiwayatPerintah();
+  } catch (e) {
+    if (e.message !== "login") $("phasil").innerHTML = '<div class="err">Gagal: ' + esc(e.message) + "</div>";
+  } finally { tombol.disabled = false; }
+}
+async function muatRiwayatPerintah() {
+  let d;
+  try { d = await api("/api/audit?n=300"); } catch (e) { return; }
+  const p = d.filter(x => x.aksi.startsWith("perintah_ketik")).slice(0, 15), w = $("priwayat");
+  if (!w) return;
+  w.innerHTML = p.length ? '<div class="lebar"><table><tr><th>Waktu (WIB)</th><th>User</th><th>Isi</th></tr>' + p.map(x => "<tr><td>" + jamWIB(x.ts, true) + "</td><td>" + esc(x.user)
+    + '</td><td class="' + (x.aksi.endsWith("gagal") ? "warn" : "") + '">' + esc(x.detail) + "</td></tr>").join("") + "</table></div>" : "Belum ada.";
+}
+
+// ---------- audit ----------
+const NAMA_AKSI = { login: "Masuk", login_gagal: "Gagal masuk", logout: "Keluar", ganti_sandi: "Ganti sandi", perintah: "Perintah Hawk", perintah_ketik: "Perintah ketik", perintah_ketik_gagal: "Perintah ketik gagal", darurat_standby: "DARURAT standby",
+  darurat_tutup: "DARURAT tutup", darurat_lanjut: "Batalkan standby", user_buat: "User dibuat", user_ubah: "User diubah", user_hapus: "User dihapus", bersama_ubah: "Akun hanya-lihat diubah",
+  user_reset_sandi: "Reset sandi user", reset_admin: "Reset admin", alarm_ubah: "Setelan alarm", alarm_tes: "Uji alarm", alarm_gagal: "Alarm gagal terkirim" };
+async function tampilAudit() {
+  let d;
+  try { d = await api("/api/audit?n=300"); } catch (e) { return; }
+  kerangka('<div class="card"><h2>Riwayat aktivitas</h2><div class="muted">' + (saya.peran === "admin" ? "Semua user" : "Aktivitas Anda") + ", 300 terakhir.</div>"
+    + '<div class="lebar"><table><tr><th>Waktu (WIB)</th><th>User</th><th>Aksi</th><th>Keterangan</th><th>IP</th></tr>'
+    + d.map(x => "<tr><td>" + jamWIB(x.ts, true) + "</td><td>" + esc(x.user) + "</td><td" + (/darurat|gagal/.test(x.aksi) ? ' class="warn"' : "") + ">"
+      + esc(NAMA_AKSI[x.aksi] || x.aksi) + "</td><td>" + esc(x.detail) + '</td><td class="muted">' + esc(x.ip) + "</td></tr>").join("") + "</table></div></div>");
+}
+
+// ---------- alarm ----------
+async function tampilAlarm() {
+  let a;
+  try { a = await api("/api/alarm"); } catch (e) { return; }
+  kerangka('<div class="card"><h2>&#x1F514; Alarm Telegram</h2><div class="muted">Server memeriksa tiap 30 detik dan mengirim pesan ke Telegram saat ada masalah, '
+    + "lalu pesan pulih saat normal lagi.</div>"
+    + '<label class="baris" style="margin-top:10px"><input type="checkbox" id="aaktif"' + (a.aktif ? " checked" : "") + "> <b>Alarm aktif</b></label>"
+    + '<label class="f">Token bot alarm ' + (a.ada_bot ? "(terisi " + esc(a.bot) + "; kosongkan = tetap)" : "(belum diisi)") + "</label>"
+    + '<input id="atoken" type="password" autocomplete="off" placeholder="123456789:AA... dari @BotFather">'
+    + (a.ada_bot ? '<label class="baris muted" style="margin-top:4px"><input type="checkbox" id="ahapus"> Hapus token</label>' : "")
+    + '<label class="f">Chat / grup tujuan (ID, mis. -1001234567890)</label><input id="achat" value="' + esc(a.chat) + '">'
+    + '<div class="baris" style="margin-top:4px">'
+    + '<div class="isi"><label class="f">VPS offline sesudah (menit)</label><input id="aoff" type="number" min="1" max="1440" value="' + a.offline + '"></div>'
+    + '<div class="isi"><label class="f">Margin level di bawah (%; 0 = mati)</label><input id="aml" type="number" min="0" value="' + a.ml + '"></div>'
+    + '<div class="isi"><label class="f">Drawdown di atas (%; 0 = mati)</label><input id="add" type="number" min="0" max="100" step="0.5" value="' + a.dd + '"></div>'
+    + '<div class="isi"><label class="f">Pengingat ulang (menit; 0 = sekali)</label><input id="aulang" type="number" min="0" max="1440" value="' + a.ulang + '"></div></div>'
+    + '<div class="baris" style="margin-top:12px"><button id="asimpan">Simpan</button><button class="ghost" id="ates">Kirim pesan uji</button></div><div id="ahasil"></div>'
+    + '<details style="margin-top:12px"><summary class="muted">Cara membuat bot alarm</summary><ol class="muted">'
+    + "<li>Di Telegram buka <b>@BotFather</b> &rarr; ketik <b>/newbot</b> &rarr; ikuti petunjuk &rarr; salin <b>token</b> ke kotak di atas.</li>"
+    + "<li>Masukkan bot itu ke grup tujuan alarm (atau chat pribadi: kirim /start ke bot).</li>"
+    + "<li>ID grup: tambahkan <b>@RawDataBot</b> ke grup sebentar, salin angka <b>chat id</b> (diawali -100), lalu keluarkan lagi.</li>"
+    + "<li>Simpan, lalu tekan <b>Kirim pesan uji</b>.</li></ol></details></div>");
+  const nilai = () => ({ aktif: $("aaktif").checked, token: $("atoken").value.trim(), hapus_token: !!($("ahapus") && $("ahapus").checked), chat: $("achat").value.trim(),
+    offline: +$("aoff").value, ml: +$("aml").value, dd: +$("add").value, ulang: +$("aulang").value });
+  $("asimpan").onclick = async () => {
+    try { await api("/api/alarm", nilai()); $("ahasil").innerHTML = '<div class="ok">Tersimpan.</div>'; setTimeout(tampilAlarm, 800); }
+    catch (e) { if (e.message !== "login") $("ahasil").innerHTML = '<div class="err">Gagal menyimpan: ' + esc(e.message === "format" ? "isian tidak sah" : e.message) + "</div>"; }
+  };
+  $("ates").onclick = async () => {
+    try { await api("/api/alarm/tes", {}); $("ahasil").innerHTML = '<div class="ok">Pesan uji terkirim. Cek Telegram.</div>'; }
+    catch (e) { if (e.message !== "login") $("ahasil").innerHTML = '<div class="err">' + esc(e.message) + " (simpan dulu bila baru mengisi token/chat)</div>"; }
+  };
+}
+
+// ---------- user ----------
+async function tampilUser() {
+  let d;
+  try { d = await api("/api/users"); if (!R) await muatRingkas(); } catch (e) { return; }
+  const vps = [...new Set(R.komp.map(k => k.nama).filter(Boolean))].sort();
+  const pilihVPS = (id, dipilih) => '<div class="pilih" id="' + id + '">' + (vps.length ? vps.map(v => '<label><input type="checkbox" value="' + esc(v) + '"'
+    + (dipilih.some(x => x.toLowerCase() === v.toLowerCase()) ? " checked" : "") + "> " + esc(v) + "</label>").join("") : '<span class="muted">Belum ada VPS yang mengirim data.</span>')
+    + "</div>";
+  const peranSel = (id, p) => '<select id="' + id + '">' + Object.entries(NAMA_PERAN).map(([k, n]) => '<option value="' + k + '"' + (k === p ? " selected" : "") + ">" + n + "</option>").join("") + "</select>";
+  kerangka('<div class="card"><h2>User</h2><div class="muted"><b>Admin</b>: semua VPS + atur user/alarm. <b>Operator</b>: lihat + kirim perintah di VPS-nya. '
+    + "<b>Penonton</b>: hanya lihat VPS-nya. Tanpa VPS dicentang = semua VPS. <b>Akun</b> diisi = hanya akun yang nama pemiliknya diawali kata itu (mis. Gilang = Gilang Cent2) atau nomor login itu (pisahkan koma), kosong = semua akun.</div>"
+    + '<div class="lebar"><table><tr><th>User</th><th>Peran</th><th>VPS</th><th>Akun</th><th>Status</th><th></th></tr>'
+    + d.map(u => "<tr><td><b>" + esc(u.nama) + "</b></td><td>" + NAMA_PERAN[u.peran] + "</td><td>" + (u.peran === "admin" || !u.vps.length ? "semua" : esc(u.vps.join(", ")))
+      + "</td><td>" + (u.peran === "admin" || !(u.akun || []).length ? "semua" : esc(u.akun.join(", "))) + "</td><td>" + (u.aktif ? '<span class="pos">aktif</span>' : '<span class="neg">nonaktif</span>') + '</td><td><button class="ghost kecil" data-ubah="' + esc(u.nama) + '">Ubah</button></td></tr>').join("")
+    + '</table></div><div id="uform"></div></div>'
+    + '<div class="card"><h2>Tambah user</h2><label class="f">Nama user (huruf/angka, tanpa spasi)</label><input id="unama" autocapitalize="off">'
+    + '<label class="f">Peran</label>' + peranSel("uperan", "operator") + '<label class="f">VPS yang boleh</label>' + pilihVPS("uvps", [])
+    + '<label class="f">Akun yang boleh (nama pemilik atau nomor login, pisahkan koma; kosong = semua)</label><input id="uakun" autocapitalize="off" placeholder="mis. Bany">'
+    + '<label class="f">Sandi (kosong = dibuatkan acak; minimal 6)</label><input id="usandi" autocapitalize="off" autocomplete="new-password">'
+    + '<button id="ubuat" style="margin-top:8px">Buat user</button><div id="uhasil"></div></div>'
+    + '<div class="card"><h2>Akun hanya-lihat untuk semua user</h2><div class="muted">Nomor login (pisahkan koma) yang tampil di dashboard semua user, juga '
+    + "yang VPS/akunnya tidak termasuk, tetapi hanya bisa dilihat (tidak bisa diubah). Dashboard Telegram dan PIN web relay diatur terpisah di relay.</div>"
+    + '<input id="bakun" autocapitalize="off" placeholder="mis. 20269453"><button id="bsimpan" style="margin-top:8px">Simpan</button><div id="bhasil"></div></div>');
+  api("/api/bersama").then(j => { if ($("bakun")) $("bakun").value = j.akun || ""; }).catch(() => {});
+  $("bsimpan").onclick = async () => {
+    try { const j = await api("/api/bersama", { akun: $("bakun").value }); $("bakun").value = j.akun; $("bhasil").innerHTML = '<div class="ok">Tersimpan.</div>'; }
+    catch (e) { if (e.message !== "login") $("bhasil").innerHTML = '<div class="err">' + esc(e.message === "format" ? "Isi hanya nomor login, pisahkan koma." : e.message) + "</div>"; }
+  };
+  const centang = id => [...document.querySelectorAll("#" + id + " input:checked")].map(c => c.value);
+  $("ubuat").onclick = async () => {
+    try {
+      const j = await api("/api/users", { aksi: "buat", nama: $("unama").value.trim(), peran: $("uperan").value, vps: centang("uvps"), akun: pisahKoma($("uakun").value), sandi: $("usandi").value });
+      tampilUser().then(() => $("uhasil").innerHTML = sandiBaru($("unama") ? "" : "", j.sandi, "User dibuat"));
+    } catch (e) { if (e.message !== "login") $("uhasil").innerHTML = '<div class="err">' + esc({ ada: "Nama sudah dipakai.", format: "Nama tidak sah (2-32 huruf/angka/titik/garis).", pendek: "Sandi minimal 6 karakter." }[e.message] || e.message) + "</div>"; }
+  };
+  document.querySelectorAll("[data-ubah]").forEach(b => b.onclick = () => {
+    const u = d.find(x => x.nama === b.dataset.ubah);
+    $("uform").innerHTML = '<div class="card" style="background:var(--bg3)"><b>Ubah ' + esc(u.nama) + '</b><label class="f">Peran</label>' + peranSel("eperan", u.peran)
+      + '<label class="f">VPS yang boleh</label>' + pilihVPS("evps", u.vps)
+      + '<label class="f">Akun yang boleh (nama pemilik atau nomor login, pisahkan koma; kosong = semua)</label><input id="eakun" autocapitalize="off" value="' + esc((u.akun || []).join(", ")) + '">'
+      + '<label class="baris"><input type="checkbox" id="eaktif"' + (u.aktif ? " checked" : "") + "> Aktif</label>"
+      + '<div class="baris" style="margin-top:8px"><button id="esimpan">Simpan</button><button class="ghost" id="ereset">Reset sandi</button><button class="ghost" id="esandi">Atur sandi</button>'
+      + '<button class="bahaya" id="ehapus">Hapus</button></div><div id="ehasil"></div></div>';
+    const gagal = e => { if (e.message !== "login") $("ehasil").innerHTML = '<div class="err">' + esc(e.message === "admin_terakhir" ? "Harus tersisa minimal satu admin aktif (dan tidak bisa menghapus diri sendiri)." : e.message) + "</div>"; };
+    $("esimpan").onclick = async () => { try { await api("/api/users", { aksi: "ubah", nama: u.nama, peran: $("eperan").value, vps: centang("evps"), akun: pisahKoma($("eakun").value), aktif: $("eaktif").checked }); tampilUser(); } catch (e) { gagal(e); } };
+    $("esandi").onclick = async () => {
+      const s = await tanya("Atur sandi", "Sandi baru untuk " + u.nama + " (minimal 6 karakter):", { ketik: "sandi baru", tombol: "Simpan" });
+      if (!s) return;
+      try { await api("/api/users", { aksi: "sandi", nama: u.nama, sandi: s }); $("ehasil").innerHTML = '<div class="card ok" style="background:var(--bg3)">Sandi ' + esc(u.nama) + ' sudah diganti.</div>'; }
+      catch (e) { if (e.message === "pendek") $("ehasil").innerHTML = '<div class="err">Sandi minimal 6 karakter.</div>'; else gagal(e); }
+    };
+    $("ereset").onclick = async () => {
+      if (await tanya("Reset sandi", "Buat sandi baru untuk " + u.nama + "? Sandi lama langsung tidak berlaku.", { tombol: "Reset" }) === null) return;
+      try { const j = await api("/api/users", { aksi: "reset", nama: u.nama }); $("ehasil").innerHTML = sandiBaru(u.nama, j.sandi, "Sandi baru"); } catch (e) { gagal(e); }
+    };
+    $("ehapus").onclick = async () => { if (await tanya("Hapus user", "Hapus user " + u.nama + "?", { tombol: "Hapus", bahaya: true }) === null) return; try { await api("/api/users", { aksi: "hapus", nama: u.nama }); tampilUser(); } catch (e) { gagal(e); } };
+  });
+}
+const pisahKoma = s => s.split(",").map(x => x.trim()).filter(Boolean);
+function sandiBaru(nama, sandi, judul) {
+  return '<div class="card ok" style="background:var(--bg3)">' + judul + ". Sandi (hanya tampil sekali, berikan ke pemiliknya):<div class=\"sandi\">" + esc(sandi) + "</div></div>";
+}
+
+// ---------- saya ----------
+function tampilSaya() {
+  kerangka('<div class="card" style="max-width:420px"><h2>Ganti sandi</h2><label class="f">Sandi lama</label><input id="slama" type="password" autocomplete="current-password">'
+    + '<label class="f">Sandi baru (minimal 10 karakter)</label><input id="sbaru" type="password" autocomplete="new-password">'
+    + '<label class="f">Ulangi sandi baru</label><input id="sbaru2" type="password" autocomplete="new-password">'
+    + '<button id="sganti" style="margin-top:10px">Ganti sandi</button><div id="shasil"></div><p class="muted">Perangkat lain yang memakai user ini otomatis keluar.</p></div>'
+    + '<div class="card" style="max-width:420px"><button class="ghost" id="skeluar">Keluar dari perangkat ini</button></div>');
+  $("sganti").onclick = async () => {
+    if ($("sbaru").value !== $("sbaru2").value) { $("shasil").innerHTML = '<div class="err">Sandi baru tidak sama.</div>'; return; }
+    try { await api("/api/sandi", { lama: $("slama").value, baru: $("sbaru").value }); $("shasil").innerHTML = '<div class="ok">Sandi diganti.</div>'; }
+    catch (e) { if (e.message !== "login") $("shasil").innerHTML = '<div class="err">' + esc({ sandi: "Sandi lama salah.", pendek: "Sandi baru minimal 10 karakter." }[e.message] || e.message) + "</div>"; }
+  };
+  $("skeluar").onclick = async () => {
+    for (const d of URUTAN) { if (tokenSesi(d)) { try { await panggil(d, "/api/keluar", {}); } catch (e) {} } simpanSesi(d, ""); }
+    saya = null; R = null; layarMasuk("");
+  };
+}
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && saya && !$("laci")) { if (menu === "akun") tampilAkun(); else if (menu === "balon") tampilBalon(); } });
+(async () => {
+  if (!URUTAN.some(tokenSesi)) { layarMasuk(""); return; }
+  try { saya = await api("/api/saya"); buka("akun"); } catch (e) { if (e.message !== "login") layarMasuk(e.message); }
+})();
+</script>
+</body>
+</html>
