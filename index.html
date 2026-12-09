@@ -158,7 +158,7 @@ const P = { MM: 0, lot: 1, maxLevel: 2, marginLev: 3, xLot: 4, useTR: 5, exitUSD
 // baru = parameter sejak V-301126: dikunci bila EA akun itu masih mengirim 21 parameter (EA lama tidak mengenal namanya). Tiga kotak Price / SL / TP; cap = keterangan tepat di
 // atas kotak ("sebelum koma . sesudah koma" bila satu kotak berisi dua nilai).
 const BARIS = [
-  { no: "0", sel: [{ konf: "harga", cap: "abhcEeXx . Loop" }, { konf: "sl", cap: "newMagic . cekSW" }, { konf: "tp", cap: "follow akun . level" }] },
+  { no: "0", sel: [{ konf: "harga", cap: "zthaEeXx . Loop" }, { konf: "sl", cap: "newMagic . cekSW" }, { konf: "tp", cap: "follow akun . level" }] },
   { no: "1", sel: [{ k: "risk", bulat: true, baru: true, cap: "riskPct % (0 = mati)" }, { k: "lot", cap: "lot awal (0 = MM)" }, { k: "MM", cap: "MM" }] },
   { no: "2", sel: [{ k: "maxLevel", bulat: true, cap: "maxLevel" }, { k: "marginLev", cap: "marginLev" }, { k: "xLot", cap: "xLot" }] },
   { no: "3", sel: [{ k: "useTR", bulat: true, cap: "useTR 0/1" }, { gabung: ["exitUSD", "addP"], cap: "exitUSD . add+" }, { k: "exitPct", cap: "exit %" }] },
@@ -183,7 +183,7 @@ let pilihAkun = 0;
 const pilihChart = {}, pilihHawk = {};
 const ubah = {};    // "login|simbol|Hawk|baris|kolom" -> teks yang diketik (belum dikirim)
 const tpBaru = {};  // "login|simbol" -> TP LS Kendali yang diketik
-// Diversity: sembilan jatah modal / max loss untuk ab dan TF harga e terpilih.
+// Diversity: sembilan jatah modal / max loss untuk zt dan TF harga e terpilih.
 const glob = { p: Array(9).fill("10"), a: 3, b: 8, e: 1, semua: false, dirty:false };
 const DIVERSITY = ["F1", "F2", "F3", "H1", "H2", "H3", "S1", "S2", "S3"];
 const nilaiJatah = s => /^\d{1,3}(?:[.,]\d{1,2})?$/.test(String(s).trim()) && Number(String(s).replace(",", ".")) <= 100 ? Number(String(s).replace(",", ".")) : null;
@@ -601,7 +601,7 @@ function angka(x, des) {
   if (s.indexOf(".") >= 0) s = s.replace(/0+$/, "").replace(/\.$/, "");
   return s === "-0" ? "0" : s;
 }
-// Isi awal kotak (SL LS konfigurasi tanpa 9 di depan: 0.1 / 0.0, atau newMagic abhcEeXx.S saat masih menunggu).
+// Isi awal kotak (SL LS konfigurasi tanpa 9 di depan: 0.1 / 0.0, atau newMagic zthaEeXx.S saat masih menunggu).
 function nilaiAwal(h, sel, digit) {
   if (!sel) return "";
   if (sel.konf) {
@@ -662,8 +662,8 @@ function perintahHawk(a, c, h, salah) {
   if (pas.length) ringkas.push(a.login + " " + c.sym + " Hawk " + h.no + ": " + pas.map(x => x[0] + " " + x[1]).join(", "));
   return { baris, ringkas };
 }
-// TP LS Kendali yang diketik untuk satu akun + chart (sejak V-21226d): abh 3 digit = Hawk TF harga M1, abhe 4 digit = Hawk dengan TF harga e 1-7,
-// abhec 5 digit = BUY (c 3) / SELL (c 4) market (Hawk abh, TF harga e bila Hawk baru). Diversity hanya lewat pilihan Diversity + OK paling kanan.
+// TP LS Kendali yang diketik untuk satu akun + chart (sejak V-21226d): zth 3 digit = Hawk TF harga M1, zthe 4 digit = Hawk dengan TF harga e 1-7,
+// zthea 5 digit = BUY (a 3) / SELL (a 4) market (Hawk zth, TF harga e bila Hawk baru). Diversity hanya lewat pilihan Diversity + OK paling kanan.
 function perintahTP(a, c, salah) {
   const tp = tpBaru[a.login + "|" + c.sym];
   let baris = [], ringkas = [];
@@ -683,7 +683,7 @@ function semuaSalah() {
   for (const a of D.akun) for (const c of a.chart) { for (const h of c.hawk) pasanganHawk(a, c, h, salah); perintahTP(a, c, salah); }
   return salah;
 }
-// Pengaturan global ("@akun SIMBOL ab0 buat n.e", BuatHawkGlobal di EA): akun terpilih saja, atau semua akun bila cakupan "Semua akun" dipilih
+// Pengaturan global ("@akun SIMBOL zt0 buat n.e", BuatHawkGlobal di EA): akun terpilih saja, atau semua akun bila cakupan "Semua akun" dipilih
 // (akun dengan beberapa chart: simbol dasar sama dengan chart terpilih, mis. XAUUSD = XAUUSDm; tidak ada = dilewati).
 function perintahGlobal(g = glob) {
   const baris = [], ringkas = [], salah = [], ab = "" + g.a + g.b, ai = akunIni(), ci = chartIni(ai);
@@ -702,7 +702,7 @@ function perintahGlobal(g = glob) {
     kena.push(a.login + " " + c.sym);
   }
   const total = nilai.reduce((s, x) => s + x, 0);
-  const apa = "jatah " + DIVERSITY.map((n, i) => n + "=" + nilai[i] + "%").join(" ") + " (total " + total + "%)" + " ab " + ab + " TF " + NAMA_TF[g.e]
+  const apa = "jatah " + DIVERSITY.map((n, i) => n + "=" + nilai[i] + "%").join(" ") + " (total " + total + "%)" + " zt " + ab + " TF " + NAMA_TF[g.e]
     + "; berlaku siklus berikutnya; 0% menghentikan pembukaan" + (total > 100 ? "; PERINGATAN total melebihi balance" : "");
   if (kena.length) ringkas.push(g.semua ? "SEMUA " + kena.length + " akun: " + apa : "Akun " + kena[0] + " SAJA: " + apa);
   if (lewat.length) ringkas.push("Dilewati (chart tidak ada atau EA belum mendukung jatah): " + lewat.join(", "));
@@ -721,8 +721,8 @@ function pilihGlobal(mati) {
       + '"' + (mati || (dukungJatah(chartIni(akunIni())) ? "" : " disabled")) + '><div>' + n + ' (%)</div></label>').join("") + "</div>"
     + '<div class="jatah-note">Diversity: jatah modal / max loss per Hawk, 0–100%. Total boleh &gt;100% (risiko gabungan lebih besar). 0% = tidak membuka baru. '
     + (dukungJatah(chartIni(akunIni())) ? "Siklus berjalan tetap memakai jatah lama." : "EA akun ini belum mendukung jatah; perlu rilis EA baru.") + "</div>"
-    + sel("a", "Zona a", ZONA_A, v => v + " " + NAMA_A[v])
-    + sel("b", "Teknik b", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v])
+    + sel("a", "Zona z", ZONA_A, v => v + " " + NAMA_A[v])
+    + sel("b", "Teknik t", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], v => v + " " + NAMA_B[v])
     + sel("e", "TF", [1, 2, 3, 4, 5, 6, 7], v => NAMA_TF[v], v => v <= eMaksGlobal())
     + '<label class="glob"><span>Untuk</span><select data-cakupan="1"' + mati + (glob.semua ? ' class="ubah"' : "") + '><option value="0"' + (glob.semua ? "" : " selected") + ">Akun ini ("
     + esc(akunIni().login) + ')</option><option value="1"' + (glob.semua ? " selected" : "") + ">Semua akun (" + D.akun.filter(x => !lihatAkun(x)).length + ")</option></select></label></div>";
@@ -803,12 +803,12 @@ const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.
 
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Baris 0 = LS konfigurasi, 1-7 = LS Param 01-07, 9 = LS Param 09. Keterangan di atas kotak: &quot;A . B&quot; = A sebelum koma, B sesudah koma. SL tanpa 9000 di depan. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
-  + "<li>Baris 0: abhcEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · newMagic . cekSW (cekSW = cekSideways: 0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru a = 9 mulai 0.3, lainnya 0.1; newMagic 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
-  + "<li>Pulldown a / b / e di samping nomor Hawk: ganti teknik zona a, teknik entry b, atau TF harga e; kotak newMagic terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti a/b = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1. Sejak V-41226 TF harga e bagian dari nomor Hawk (329 = TF M1, 3293 = Hawk 329 TF M30, keduanya bisa jalan bersamaan): ganti e = pindah ke Hawk itu, posisi open dibawa.</li>"
+  + "<li>Baris 0: zthaEeXx . Loop (32781100.99 = Hawk 327, TF 1100, Loop 99) · newMagic . cekSW (cekSW = cekSideways: 0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Hawk baru z = 9 mulai 0.3, lainnya 0.1; newMagic 35981100.1 = pindah ke Hawk 359 TF 1100) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
+  + "<li>Pulldown z / t / e di samping nomor Hawk: ganti teknik zona z, teknik entry t, atau TF harga e; kotak newMagic terisi otomatis (E, X, x mengikuti tipe Hawk, mis. Soldier3 e M5 = TF 4242) dan dikirim dengan OK. Ganti z/t = Hawk baru (posisi open diteruskan, tidak ditutup); pilihan abu-abu = Hawk tujuan sudah ada atau TF melewati MN1. Sejak V-41226 TF harga e bagian dari nomor Hawk (329 = TF M1, 3293 = Hawk 329 TF M30, keduanya bisa jalan bersamaan): ganti e = pindah ke Hawk itu, posisi open dibawa.</li>"
   + "<li>Baris 1: riskPct (lot dari jarak SL cara Turtle: 1 = rugi 1 × ATR senilai 1% saldo; 0 = pakai lot / MM) · lot awal · MM. Baris 9: remDD (equity turun x% dari puncak = lot awal setengah) dan remHarian (equity hari ini turun x% = tidak ada seri baru sampai besok); 0 = mati. Kotak abu-abu = EA akun itu belum versi V-301126.</li>"
   + "<li>Baris 3: exitUSD . add+ (100.03 = exitUSD 100 + add+ 3). Baris 4: lossUSD . add-. Baris 5: emaA . emaB (100.50 = emaA 100, emaB 50); kotak pertama = tutupDini (10 aktif, 0 mati). Baris 7: eq &gt; (SL) dan eq &lt; (TP), dalam nilai akun (mis. 150000 dan 50000).</li>"
-  + "<li>Diversity = 9 kotak F1-3 / H1-3 / S1-3, masing-masing 0–100% balance, awal 10%. Jatah menjadi modal siklus untuk lot, target %, level dan margin, sekaligus batas rugi gabungan posisi Hawk (bukan per order). Total boleh melebihi 100%, tetapi risiko gabungannya lebih besar. 0% menahan semua pembukaan baru tanpa menutup paksa posisi lama. Perubahan positif berlaku setelah siklus lama selesai. Zona a / Teknik b / TF memilih nomor Hawk (mis. S2, a3 b8 M1 = Hawk 388). OK paling kanan mengirim jatah ke akun ini atau Semua akun; akun dengan EA lama dilewati. Jatah dikunci saat siklus mulai. Batas rugi adalah pemicu penutupan, tidak menjamin hasil persis saat gap/koneksi terputus.</li>"
-  + "<li>Kotak TP baru: abh 3 digit = Hawk TF harga M1 (mis. 329); abhe 4 digit = Hawk abhe dengan TF harga e 2-7 (mis. 3293 = Hawk 329 TF M30, LS 32985353), berdiri sendiri di samping Hawk 329; abhec 5 digit = BUY (c 3) / SELL (c 4) market Hawk abh / abhe (mis. 32933 / 32934 = Hawk 3293; Hawk baru dibuat dengan TF e). Dua digit sesudah koma = Loop.</li>"
+  + "<li>Diversity = 9 kotak F1-3 / H1-3 / S1-3, masing-masing 0–100% balance, awal 10%. Jatah menjadi modal siklus untuk lot, target %, level dan margin, sekaligus batas rugi gabungan posisi Hawk (bukan per order). Total boleh melebihi 100%, tetapi risiko gabungannya lebih besar. 0% menahan semua pembukaan baru tanpa menutup paksa posisi lama. Perubahan positif berlaku setelah siklus lama selesai. Zona z / Teknik t / TF memilih nomor Hawk (mis. S2, z3 t8 M1 = Hawk 388). OK paling kanan mengirim jatah ke akun ini atau Semua akun; akun dengan EA lama dilewati. Jatah dikunci saat siklus mulai. Batas rugi adalah pemicu penutupan, tidak menjamin hasil persis saat gap/koneksi terputus.</li>"
+  + "<li>Kotak TP baru: zth 3 digit = Hawk TF harga M1 (mis. 329); zthe 4 digit = Hawk zthe dengan TF harga e 2-7 (mis. 3293 = Hawk 329 TF M30, LS 32985353), berdiri sendiri di samping Hawk 329; zthea 5 digit = BUY (a 3) / SELL (a 4) market Hawk zth / zthe (mis. 32933 / 32934 = Hawk 3293; Hawk baru dibuat dengan TF e). Dua digit sesudah koma = Loop.</li>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Hawk = kotak Hawk itu saja. Reset = Hawk ini kembali ke nilai awal tipe Hawk (seperti TP 5). Tutup = tutup semua posisi + pending Hawk ini (Hawk tetap jalan).</li>"
   + "<li>Versi EA tampil di kartu akun (merah = EA lama yang belum mengirim versi, atau chart akun itu beda versi); bila versi antar akun berbeda, judul dashboard menandainya merah: ada EA yang belum ter-update.</li>"
   + "<li>Layar lebar (iPad miring, laptop): semua akun dan semua Hawk tampil berjejer; klik kartu akun untuk melihat Hawk-nya.</li>"
@@ -845,22 +845,22 @@ function namaTipe(t) {
   return n && /^[FHSM]\d$/.test(t) ? n + t.charAt(1) : t;
 }
 
-// Pulldown a / b / e di samping nomor konfigurasi (Hawk 3 digit abh): mengisi kotak newMagic (SL baris 0) dengan abhcEeXx baru, dikirim dengan OK.
-// c dan h tetap; E, X, x mengikuti ciri tipe Hawk seperti TF awal EA (PrasetTF): E = e + 0/1/2 untuk tipe 1·4·7 / 2·5·8 / 3·6·9, +1 untuk paket RSI
-// (b 5/6), X = E, x = e (mis. tipe 9, e M5 = 4242). Manual0: E = e (+1 RSI).
-// Zona a: 1-5 dan 9 (ALG; a = 6 sampai V-11226a).
+// Pulldown z / t / e di samping nomor konfigurasi (Hawk 3 digit zth): mengisi kotak newMagic (SL baris 0) dengan zthaEeXx baru, dikirim dengan OK.
+// a dan h tetap; E, X, x mengikuti ciri tipe Hawk seperti TF awal EA (PrasetTF): E = e + 0/1/2 untuk tipe 1·4·7 / 2·5·8 / 3·6·9, +1 untuk paket RSI
+// (t 5/6), X = E, x = e (mis. tipe 9, e M5 = 4242). Manual0: E = e (+1 RSI).
+// Zona z: 1-5 dan 9 (ALG; z = 6 sampai V-11226a).
 const ZONA_A = [1, 2, 3, 4, 5, 9];
 const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "", "", "", "ALG"];
 const NAMA_B = ["XAO", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "Alg"];
 const NAMA_TF = ["", "M1", "M5", "M30", "H4", "D1", "W1", "MN1"];
-// Hawk 3 digit abh dan (sejak V-41226) abhe 4 digit; nomor Hawk tujuan = abh, ditambah e bila TF harga e bukan M1 (mis. 329 e M30 = 3293).
+// Hawk 3 digit zth dan (sejak V-41226) zthe 4 digit; nomor Hawk tujuan = zth, ditambah e bila TF harga e bukan M1 (mis. 329 e M30 = 3293).
 const bisaAbe = w => /^\d{3,4}$/.test(w.no) && /^\d{8}$/.test(w.harga.split(".")[0]);
 const noAbe = (a, b, tipe, e) => "" + a + b + tipe + (e > 1 ? e : "");
 function kodeAbe(w, a, b, e, c) {
   const tipe = +w.no.charAt(2), E = e + (tipe >= 1 ? (tipe - 1) % 3 : 0) + (b === 5 || b === 6 ? 1 : 0);
   return E > 7 ? null : "" + a + b + tipe + c + E + e + E + e;
 }
-// Konfigurasi yang dituju sekarang: isi kotak newMagic bila berupa abhcEeXx (newMagic belum dikirim), selain itu harga LS konfigurasi.
+// Konfigurasi yang dituju sekarang: isi kotak newMagic bila berupa zthaEeXx (newMagic belum dikirim), selain itu harga LS konfigurasi.
 function abeKini(a, c, w) {
   const key = kunciSel(a, c, w, 0, 1), awal = nilaiAwal(w, BARIS[0].sel[1]);
   const [bul, pec = ""] = String(key in ubah ? ubah[key] : awal).replace(",", ".").split(".");
@@ -870,7 +870,7 @@ function abeKini(a, c, w) {
 function pilihAbe(a, c, w, hi) {
   const k = abeKini(a, c, w), d = k.d, h0 = w.harga.split(".")[0], tipe = w.no.charAt(2);
   const ada = new Set(c.hawk.filter(x => x !== w).map(x => x.no));
-  const sel = (jenis, nilai, daftar, nama, sah, beda) => "<span>" + jenis + '</span><select data-abe="' + hi + '" data-jenis="' + jenis + '"' + (beda ? ' class="ubah"' : "") + ">"
+  const sel = (jenis, nilai, daftar, nama, sah, beda) => "<span>" + ({ a: "z", b: "t" }[jenis] || jenis) + '</span><select data-abe="' + hi + '" data-jenis="' + jenis + '"' + (beda ? ' class="ubah"' : "") + ">"
     + daftar.map(v => '<option value="' + v + '"' + (v === nilai ? " selected" : v !== nilai && !sah(v) ? " disabled" : "") + ">" + nama(v) + "</option>").join("") + "</select>";
   return '<div class="abe">'
     + sel("a", d[0], ZONA_A, v => v + " " + NAMA_A[v], v => !ada.has(noAbe(v, d[1], tipe, d[5])) && kodeAbe(w, v, d[1], d[5], d[3]), d[0] !== +h0[0])
@@ -939,7 +939,7 @@ function tampil() {
   else h += '<div class="card">' + tpKini
      + '<div class="row-tp"><input id="tp"' + mati + ' inputmode="decimal" placeholder="TP baru" value="' + esc(tpBaru[kTP] || "") + '" class="' + tpCls + '"><button id="oktp"' + mati + ">OK</button>"
      + pilihGlobal(mati) + '<button class="kanan" id="ok"' + mati + ">OK</button></div>"
-     + '<div class="muted" style="margin-top:4px">1-4 jalan pintas · 5 reset · 6 tampilkan LS Param · 7 hapus LS Param · 8 tutup · 9 bersih · abh Hawk baru (TF M1) · abhe Hawk TF harga e (mis. 3293) · abhec BUY/SELL market (mis. 32933 / 32934) · 9999 rem · 0 kosongkan</div></div>';
+     + '<div class="muted" style="margin-top:4px">1-4 jalan pintas · 5 reset · 6 tampilkan LS Param · 7 hapus LS Param · 8 tutup · 9 bersih · zth Hawk baru (TF M1) · zthe Hawk TF harga e (mis. 3293) · zthea BUY/SELL market (mis. 32933 / 32934) · 9999 rem · 0 kosongkan</div></div>';
   if (!lihat) h += kartuLaporan(a, c, mati);
   if (!c.hawk.length) h += '<div class="card muted">Belum ada Hawk di ' + esc(c.sym) + "." + (lihat ? "" : " Buat lewat TP LS Kendali (mis. 327) lalu tekan OK di sebelahnya, atau pakai Diversity.") + "</div>";
   else if (lebar) h += '<div class="hawkgrid">' + c.hawk.map((x, i) => kartuHawk(a, c, i, true, salah, kunci, mati)).join("") + "</div>" + (lihat ? "" : '<div class="card">' + BANTUAN + "</div>");
@@ -986,7 +986,7 @@ function pasang() {
       const v = {}; document.querySelectorAll('select[data-abe="' + s.dataset.abe + '"]').forEach(x => { v[x.dataset.jenis] = +x.value; });
       const kode = kodeAbe(w, v.a, v.b, v.e, k.d[3]), swAwal = nilaiAwal(w, BARIS[0].sel[1]).split(".")[1] || "1";
       if (!kode) { alertTg("TF zona untuk pilihan ini melewati MN1; pilih TF lebih kecil."); tampil(); return; }
-      // Kembali ke a / b / e semula = tidak ada newMagic (sideways yang sudah diubah tetap dikirim).
+      // Kembali ke z / t / e semula = tidak ada newMagic (sideways yang sudah diubah tetap dikirim).
       if (v.a === +h0[0] && v.b === +h0[1] && v.e === +h0[5]) { if (k.sw === swAwal) delete ubah[k.key]; else ubah[k.key] = "0." + k.sw; }
       else ubah[k.key] = kode + "." + k.sw;
       tampil();
@@ -1033,7 +1033,7 @@ function pasang() {
     const w = c.hawk[+b.dataset.reset];
     b.onclick = () => {
       Object.keys(ubah).filter(k => k.startsWith(awalan(a, c, w))).forEach(k => delete ubah[k]);
-      // EA yang mengirim versi (V-11226+) memberi Hawk baru zona Alligator (a = 9 sejak V-11226a) cekSideways .3 saat reset; EA lama dan ab lain .1.
+      // EA yang mengirim versi (V-11226+) memberi Hawk baru zona Alligator (z = 9 sejak V-11226a) cekSideways .3 saat reset; EA lama dan zt lain .1.
       const sw = /^9\d\d\d?$/.test(String(w.no)) && c.versi ? ".3 (Alligator)" : ".1";
       kirim(["@" + a.login + " " + c.sym + " " + w.no + " reset 1"],
             [a.login + " " + c.sym + " Hawk " + w.no + ": RESET ke nilai awal (parameter, TF, Loop 99, follow mati, cekSideways " + sw + ")"], "Reset Hawk " + w.no + " ke nilai awal?");
@@ -1041,7 +1041,7 @@ function pasang() {
   });
   document.querySelectorAll("[data-tutup]").forEach(b => {
     const w = c.hawk[+b.dataset.tutup];
-    // Hawk abhe (4 digit) ditutup lewat kunci serinya (abhec 5 digit; tipe 7-9 = c8, lainnya c5 + c7), karena 4 digit seperti 2355 juga kunci seri abhc.
+    // Hawk zthe (4 digit) ditutup lewat kunci serinya (zthea 5 digit; tipe 7-9 = a8, lainnya a5 + a7), karena 4 digit seperti 2355 juga kunci seri ztha.
     const butir = /^\d{4}$/.test(String(w.no)) ? (+String(w.no).charAt(2) >= 7 ? [w.no + "8"] : [w.no + "5", w.no + "7"]).join(" ") : w.no;
     b.onclick = () => kirim(["@" + a.login + " " + c.sym + " tutup " + butir],
       [a.login + " " + c.sym + " Hawk " + w.no + ": TUTUP " + w.npos + " posisi + " + w.npnd + " pending"], "Tutup semua posisi Hawk " + w.no + "?");
