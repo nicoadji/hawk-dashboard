@@ -12,7 +12,8 @@
   terbaru komputer itu dari relay POST /d4 tiap WEB_JEDA milidetik (tamu hanya akun tamu; tiket habis = data terakhir tetap tampil).
   Tombol OK / Reset / Tutup mengirim baris perintah channel
   ("@{akun} {simbol} ...") ke bot lewat Telegram.WebApp.sendData; EA menjalankannya seperti perintah channel.
-  Dibuka di browser biasa (tanpa fragmen, di luar Telegram) = dashboard web: minta PIN pemilik, membaca data terakhir semua komputer dari relay
+  Dibuka di browser biasa (tanpa fragmen, di luar Telegram) = pindah ke dashboard lengkap server (SERVER_UTAMA, sejak 9 Des 2026); dengan "?pin" =
+  dashboard web cadangan: minta PIN pemilik, membaca data terakhir semua komputer dari relay
   POST /d2 (dikirim penjaga tiap komputer ke /d1, TgWebKirim) dan memperbaruinya otomatis tiap WEB_JEDA milidetik (ditunda selama kotak diketik).
   Tombol OK / Reset / Tutup sama dengan Mini App, tetapi baris perintahnya dikirim ke relay POST /d3 (PIN) untuk komputer pemilik akun; penjaga
   komputer itu mengambilnya pada kiriman /d1 berikutnya (paling lama ~10 detik) dan menjalankannya seperti kiriman Mini App. Akun di komputer
@@ -820,6 +821,7 @@ if (tg && tg.onEvent) {
 // server menggantikan PIN (penonton = semua akun hanya lihat). Tanpa itu = relay Cloudflare dengan PIN. Token sesi dari halaman masuk server
 // (sessionStorage/localStorage "hawkSesi") ikut dikirim lewat header karena Safari iPad kadang tidak menyertakan cookie pada fetch.
 const SRV = !!window.HAWK_SERVER;
+const SERVER_UTAMA = "https://hawk.hawkbot.trade/";
 const RELAY_D2 = SRV ? "/api/d2" : "https://minihawk-relay.minihawk.workers.dev/d2";
 const RELAY_D3 = SRV ? "/api/d3" : "https://minihawk-relay.minihawk.workers.dev/d3";
 const KEPALA_WEB = SRV ? (() => {
@@ -1313,6 +1315,15 @@ document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (d
     if (!m && !diTelegram()) {
       WEB = true;
       if (SRV) { pinWeb = "sesi"; ambilWeb(); return; }
+      // Sejak 9 Des 2026 alamat ini membuka dashboard lengkap di server sendiri (semua VPS, grafik, darurat, alarm, perintah ketik: sama dengan
+      // web dan Telegram). "?pin" = mode cadangan lama (relay Cloudflare + PIN), mis. bila server mati.
+      if (!/[?&]pin\b/.test(location.search)) {
+        app.innerHTML = '<div class="card" style="max-width:420px;margin:40px auto"><h2 style="margin:0 0 4px">Dashboard hawk</h2>'
+          + '<div class="muted">Membuka dashboard lengkap di <a href="' + SERVER_UTAMA + '">' + SERVER_UTAMA.replace("https://", "") + "</a>...</div>"
+          + '<p class="muted">Server tidak bisa dibuka? <a href="?pin">Mode cadangan (PIN)</a></p></div>';
+        setTimeout(() => location.replace(SERVER_UTAMA), 1200);
+        return;
+      }
       try { pinWeb = localStorage.getItem(SIMPAN_PIN) || ""; } catch (e) {}
       if (pinWeb) ambilWeb(); else layarPin("");
       return;
