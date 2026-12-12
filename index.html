@@ -864,10 +864,10 @@ function namaTipe(t) {
 // Pulldown z / t / e di samping nomor konfigurasi (Hawk 3 digit zth): mengisi kotak newMagic (SL baris 0) dengan zthaEeXx baru, dikirim dengan OK.
 // a dan h tetap; E, X, x mengikuti ciri tipe Hawk seperti TF awal EA (PrasetTF): E = e + 0/1/2 untuk tipe 1·4·7 / 2·5·8 / 3·6·9, +1 untuk paket RSI
 // (t 5/6), X = E, x = e (mis. tipe 9, e M5 = 4242). Manual0: E = e (+1 RSI).
-// Zona z: 1-5 dan 9 (ALG; z = 6 sampai V-11226a).
+// Zona z: 1-6 dan 9 (6 DON Donchian 20 sejak V-111226a; 9 ALG).
 const ZONA_A = [1, 2, 3, 4, 5, 9];
-const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "", "", "", "ALG"];
-const NAMA_B = ["XAO", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "Alg"];
+const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "DON", "", "", "ALG"];
+const NAMA_B = ["DON", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "Alg"];
 const NAMA_TF = ["", "M1", "M5", "M30", "H4", "D1", "W1", "MN1"];
 // Hawk 3 digit zth dan (sejak V-41226) zthe 4 digit; nomor Hawk tujuan = zth, ditambah e bila TF harga e bukan M1 (mis. 329 e M30 = 3293).
 const bisaAbe = w => /^\d{3,4}$/.test(w.no) && /^\d{8}$/.test(w.harga.split(".")[0]);
