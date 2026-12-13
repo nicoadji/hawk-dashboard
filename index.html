@@ -201,7 +201,7 @@ let pilihLaporan = 1;
 // menampilkannya di layar atau membuat PDF sendiri (simpan / bagikan). Hanya dashboard web / tombol menu Dashboard (WEB): Mini App tombol /dash
 // menutup halaman saat mengirim perintah.
 const dukungLapLayar = c => !!c && kodeVersi(c.versi) >= 26120901;
-const TUJUAN_LAP = { layar: "Tampil di layar", simpan: "Simpan PDF", bagikan: "Bagikan PDF (WhatsApp, Telegram, ...)", grup: "Kirim ke grup laporan Telegram" };
+const TUJUAN_LAP = { layar: "Tampil di layar", simpan: "Simpan PDF", csv: "Simpan CSV", xlsx: "Simpan Excel", bagikan: "Kirim WhatsApp / Telegram", grup: "Kirim ke grup laporan Telegram" };
 let tujuanLap = "layar", tungguLap = null;
 function kartuLaporan(a, c, mati) {
   const bisa = dukungLaporan(c), layar = WEB && dukungLapLayar(c), m = mati || (bisa ? "" : " disabled");
@@ -368,6 +368,174 @@ function susunPdf(halaman) {
   return { uraiLaporanPdf, buatPdf, namaHari, tglId, namaTipe, uang, JUDUL };
 })();
 
+// Laporan ke CSV / Excel (.xlsx) / teks WhatsApp-Telegram: kode sama persis dengan pribadi\KLG\public\laporan.js (aplikasi theHawk).
+const Ekspor = (() => {
+  // LAPORAN-EKSPOR-AWAL (sama persis dengan pribadi\KLG\public\laporan.js; dicek Tests\dashboard-tests.mjs)
+  const ANGKA = { rp: 1, n: 1, persen: 1, d2: 1 };
+  const fmt = (v, t) => {
+    if (v === null || v === undefined || v === '') return '';
+    if (t === 'persen') return Number(v).toFixed(0) + '%';
+    if (ANGKA[t]) {
+      const x = Number(v);
+      if (isNaN(x)) return String(v);
+      const des = t === 'd2' || Math.abs(x) % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {};
+      return (x < 0 ? '-' : '') + Math.abs(x).toLocaleString('id-ID', des);
+    }
+    return String(v);
+  };
+  const fmtRingkas = (v, t) => (t === 'rp' ? (Number(v) < 0 ? '-Rp ' : 'Rp ') + fmt(Math.abs(Number(v)), 'rp') : fmt(v, t));
+
+  // CSV (pemisah ; dan koma desimal, untuk Excel Indonesia). Satu tabel = tabel saja; lebih dari satu = judul, ringkasan, lalu tiap tabel dengan judulnya.
+  function csv(lap) {
+    const sel = (v) => {
+      if (typeof v === 'number') return String(v).replace('.', ',');
+      let s = String(v ?? '');
+      if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+      return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const baris = [];
+    const tabel = (tb) => {
+      baris.push(tb.kolom.map((k) => k.j));
+      for (const b of tb.baris) baris.push(b);
+      if (tb.kaki) baris.push(tb.kaki);
+    };
+    if (lap.tabel.length === 1) tabel(lap.tabel[0]);
+    else {
+      baris.push([lap.judul], ...(lap.info || []).map((i) => [i]), []);
+      for (const [l, v] of lap.ringkas || []) baris.push([l, v]);
+      if ((lap.ringkas || []).length) baris.push([]);
+      for (const tb of lap.tabel) {
+        baris.push([tb.judul]);
+        tabel(tb);
+        baris.push([]);
+      }
+    }
+    return '\ufeff' + baris.map((r) => r.map(sel).join(';')).join('\r\n');
+  }
+
+  // Excel .xlsx asli: zip tanpa kompresi berisi XML SpreadsheetML (lembar Ringkasan + satu lembar per tabel).
+  const utf8 = (s) => new TextEncoder().encode(s);
+  let tabelCrc = null;
+  function crc32(b) {
+    if (!tabelCrc) {
+      tabelCrc = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        tabelCrc[n] = c >>> 0;
+      }
+    }
+    let c = 0xffffffff;
+    for (const x of b) c = tabelCrc[(c ^ x) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function zip(berkas) {
+    const bagian = [], pusat = [];
+    let ofs = 0;
+    for (const f of berkas) {
+      const nama = utf8(f.nama), crc = crc32(f.isi), n = f.isi.length;
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 0x21, true);
+      h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, nama.length, true);
+      bagian.push(new Uint8Array(h.buffer), nama, f.isi);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(14, 0x21, true);
+      c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, nama.length, true); c.setUint32(42, ofs, true);
+      pusat.push(new Uint8Array(c.buffer), nama);
+      ofs += 30 + nama.length + n;
+    }
+    const ukPusat = pusat.reduce((s, b) => s + b.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, berkas.length, true); e.setUint16(10, berkas.length, true); e.setUint32(12, ukPusat, true); e.setUint32(16, ofs, true);
+    const semua = [...bagian, ...pusat, new Uint8Array(e.buffer)];
+    const hasil = new Uint8Array(semua.reduce((s, b) => s + b.length, 0));
+    let p = 0;
+    for (const b of semua) { hasil.set(b, p); p += b.length; }
+    return hasil;
+  }
+  const xe = (s) => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
+  const kolHuruf = (i) => { let s = ''; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
+  // Gaya sel: 0 biasa, 1 tebal, 2 angka, 3 angka tebal, 4 persen, 5 persen tebal, 6 kepala tabel (tebal + latar biru muda), 7 angka 2 desimal, 8 tebal.
+  function lembarXml(baris, lebar, beku) {
+    const isi = baris.map((r, i) => `<row r="${i + 1}">` + r.map((s, j) => {
+      if (!s || s.v === null || s.v === undefined || s.v === '') return '';
+      const ref = kolHuruf(j) + (i + 1), tebal = s.tebal ? 1 : 0;
+      if (ANGKA[s.t] && s.v !== '' && !isNaN(Number(s.v))) {
+        const v = s.t === 'persen' ? Number(s.v) / 100 : Number(s.v);
+        return `<c r="${ref}" s="${(s.t === 'persen' ? 4 : s.t === 'd2' ? 7 : 2) + tebal}"><v>${v}</v></c>`;
+      }
+      return `<c r="${ref}" t="inlineStr" s="${s.kepala ? 6 : tebal}"><is><t xml:space="preserve">${xe(s.v)}</t></is></c>`;
+    }).join('') + '</row>').join('');
+    const kol = lebar.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('');
+    const pane = beku ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + pane + (kol ? `<cols>${kol}</cols>` : '') + `<sheetData>${isi}</sheetData></worksheet>`;
+  }
+  function xlsx(lap) {
+    const lembar = [];
+    const lebarDari = (baris) => {
+      const w = [];
+      for (const r of baris) r.forEach((s, j) => { if (s && !s.panjang) w[j] = Math.max(w[j] || 8, Math.min(60, fmt(s.v, s.t).length + 2)); });
+      return [...w].map((x) => x || 8);
+    };
+    const ring = [[{ v: lap.judul, tebal: true, panjang: true }], ...(lap.info || []).map((i) => [{ v: i, panjang: true }]), []];
+    for (const [l, v, t] of lap.ringkas || []) ring.push([{ v: l }, { v, t, tebal: true }]);
+    if ((lap.catatan || []).length) ring.push([], ...lap.catatan.map((c) => [{ v: c, panjang: true }]));
+    lembar.push({ nama: 'Ringkasan', baris: ring, lebar: lebarDari(ring) });
+    for (const tb of lap.tabel) {
+      const baris = [tb.kolom.map((k) => ({ v: k.j, kepala: true })), ...tb.baris.map((b) => b.map((v, j) => ({ v, t: tb.kolom[j].t })))];
+      if (tb.kaki) baris.push(tb.kaki.map((v, j) => ({ v, t: tb.kolom[j].t, tebal: true })));
+      lembar.push({ nama: tb.judul, baris, lebar: lebarDari(baris), beku: true });
+    }
+    const dipakai = new Set();
+    for (const l of lembar) {
+      let n = String(l.nama).replace(/[[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Lembar';
+      for (let i = 2; dipakai.has(n.toLowerCase()); i++) n = n.slice(0, 28) + ' ' + i;
+      dipakai.add(n.toLowerCase());
+      l.nama = n;
+    }
+    const gaya = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+      + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+      + '<fill><patternFill patternType="solid"><fgColor rgb="FFDCE6F2"/><bgColor indexed="64"/></patternFill></fill></fills>'
+      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+      + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">'
+      + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+      + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+      + '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+      + '<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'
+      + '<xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+      + '<xf numFmtId="9" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'
+      + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+      + '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+      + '<xf numFmtId="4" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'
+      + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    const ct = 'application/vnd.openxmlformats-';
+    return zip([
+      { nama: '[Content_Types].xml', isi: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        + `<Default Extension="rels" ContentType="${ct}package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
+        + `<Override PartName="/xl/workbook.xml" ContentType="${ct}officedocument.spreadsheetml.sheet.main+xml"/>`
+        + `<Override PartName="/xl/styles.xml" ContentType="${ct}officedocument.spreadsheetml.styles+xml"/>`
+        + lembar.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${ct}officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>') },
+      { nama: '_rels/.rels', isi: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
+      { nama: 'xl/workbook.xml', isi: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+        + lembar.map((l, i) => `<sheet name="${xe(l.nama)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>') },
+      { nama: 'xl/_rels/workbook.xml.rels', isi: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + lembar.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+        + `<Relationship Id="rId${lembar.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
+      { nama: 'xl/styles.xml', isi: utf8(gaya) },
+      ...lembar.map((l, i) => ({ nama: `xl/worksheets/sheet${i + 1}.xml`, isi: utf8(lembarXml(l.baris, l.lebar, l.beku)) })),
+    ]);
+  }
+
+  // Teks pendek untuk pesan WhatsApp / Telegram (tebal ala WhatsApp: *teks*).
+  const teks = (lap) => [`*${lap.judul}*`, ...(lap.ringkas || []).map(([l, v, t]) => `${l}: ${fmtRingkas(v, t)}`), ...(lap.info || []).slice(0, 1)].join('\n');
+  // LAPORAN-EKSPOR-AKHIR
+  return { csv, xlsx, teks, fmt };
+})();
+
 const LAP_TAUTAN_MAKS = 7900; // karakter data laporan (dz) yang masih muat di tautan relay /p1 (batas relay 8000)
 async function bukaLaporan(l, tujuan) {
   let lap = null;
@@ -397,7 +565,27 @@ async function bukaLaporan(l, tujuan) {
   else isi += '<div class="card muted">Rincian per putaran tidak dicantumkan karena jumlahnya terlalu banyak.</div>';
   const periode = lap.dari === lap.sampai ? LapPdf.namaHari(lap.dari) + " " + LapPdf.tglId(lap.dari)
     : LapPdf.namaHari(lap.dari) + " " + LapPdf.tglId(lap.dari) + " s/d " + LapPdf.namaHari(lap.sampai) + " " + LapPdf.tglId(lap.sampai);
-  const pesan = { simpan: "Laporan siap. Tekan Simpan PDF.", bagikan: "Laporan siap. Tekan Bagikan PDF lalu pilih WhatsApp / Telegram." }[tujuan] || "";
+  const angka = s => (s === "" || isNaN(Number(s)) ? s : Number(s));
+  const kolPnl = { j: "PnL (" + lap.cur + ")", t: "d2" };
+  const lapE = {
+    judul,
+    info: [lap.login + " " + lap.nama + " \u00b7 " + lap.broker + " \u00b7 VPS " + lap.vps,
+      "Periode " + periode + " \u00b7 dibuat " + lap.dibuat.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, "$3-$2-$1") + " WIB"],
+    ringkas: [["Putaran selesai", nPut, "n"], ...(menang !== null && nPut ? [["Profit", menang, "n"], ["Rugi", nPut - menang, "n"]] : []), ["Total PnL (" + lap.cur + ")", total, "d2"]],
+    tabel: [
+      { judul: "Ringkasan per magic", kolom: [{ j: "Magic" }, { j: "Tipe" }, { j: "Putaran", t: "n" }, { j: "Maks L", t: "n" }, { j: "Total lot", t: "d2" }, kolPnl],
+        baris: lap.g.map(g => [g.kunci, LapPdf.namaTipe(g.tipe), g.n, angka(g.lvl), angka(g.lot), g.pnl]), kaki: ["Total", "", nPut, "", "", total] },
+      ...(lap.jenis > 1
+        ? [{ judul: "Per hari", kolom: [{ j: "Hari" }, { j: "Tanggal" }, { j: "Putaran", t: "n" }, kolPnl],
+            baris: lap.d.map(d => [LapPdf.namaHari(d.tgl), LapPdf.tglId(d.tgl), d.n, d.pnl]) }]
+        : lap.c.length
+          ? [{ judul: "Rincian putaran", kolom: [{ j: "No", t: "n" }, { j: "Magic" }, { j: "Tipe" }, { j: "Buka" }, { j: "Tutup" }, { j: "Maks L", t: "n" }, { j: "Lot", t: "d2" }, kolPnl],
+              baris: lap.c.map((x, i) => [i + 1, x.kunci, LapPdf.namaTipe(x.tipe), x.buka, x.tutup, angka(x.lvl), angka(x.lot), x.pnl]) }]
+          : []),
+    ],
+  };
+  const pesan = { simpan: "Laporan siap. Tekan Simpan PDF.", csv: "Laporan siap. Tekan CSV.", xlsx: "Laporan siap. Tekan Excel.",
+    bagikan: "Laporan siap. Tekan Kirim WhatsApp atau Kirim Telegram." }[tujuan] || "";
   const lama = document.getElementById("laplayar");
   if (lama) lama.remove();
   const w = document.createElement("div");
@@ -411,41 +599,60 @@ async function bukaLaporan(l, tujuan) {
     + (menang !== null && nPut ? ' <span class="muted">(profit ' + menang + ", rugi " + (nPut - menang) + ")</span>" : "") + "</div>"
     + '<div style="text-align:right"><div class="muted">Total PnL</div><b style="font-size:20px;color:' + warna(total) + '">' + esc(LapPdf.uang(total, lap.cur)) + "</b></div></div></div>"
     + isi
-    + '<div class="card"><div class="row-tp" style="flex-wrap:wrap;gap:8px"><button id="lapsimpan">Simpan PDF</button><button id="lapbagikan">Bagikan PDF</button></div>'
-    + '<div class="muted" style="margin-top:6px">' + (pesan ? "<b>" + pesan + "</b> " : "") + "Simpan = file PDF ke folder Download (atau lokasi pilihan browser). "
-    + "Bagikan = menu bagikan HP (WhatsApp, Telegram, email, ...). "
-    + (adaTautan ? 'Atau kirim tautan PDF: <a href="#" id="lapwa">WhatsApp</a> &middot; <a href="#" id="laptg">Telegram</a> (tautan berlaku 3 hari).'
-      : "Laporan ini terlalu besar untuk dikirim sebagai tautan; pakai Simpan PDF atau Bagikan PDF.")
+    + '<div class="card"><div class="row-tp" style="flex-wrap:wrap;gap:8px"><button id="lapsimpan">Simpan PDF</button><button id="lapcsv">CSV</button><button id="lapxlsx">Excel</button>'
+    + '<button id="lapwa">Kirim WhatsApp</button><button id="laptg">Kirim Telegram</button><button id="lapbagikan" class="ghost">Bagikan PDF</button></div>'
+    + '<div class="muted" style="margin-top:6px">' + (pesan ? "<b>" + pesan + "</b> " : "") + "Simpan PDF / CSV / Excel = file ke folder Download (atau lokasi pilihan browser). "
+    + (adaTautan ? "Kirim WhatsApp / Telegram = ringkasan + tautan PDF laporan (berlaku 3 hari) ke chat pilihan Anda. "
+      : "Laporan ini terlalu besar untuk tautan: Kirim WhatsApp / Telegram membuka menu bagikan HP dengan file PDF. ")
+    + "Bagikan PDF = menu bagikan HP (WhatsApp, Telegram, email, ...)."
     + '</div><div id="lappesan" class="muted"></div></div></div>';
   document.body.appendChild(w);
   const kabar = m => { document.getElementById("lappesan").innerHTML = "<b>" + esc(m) + "</b>"; };
   const fileLap = () => new File([LapPdf.buatPdf(lap)], berkas, { type: "application/pdf" });
-  const bagikanFile = async () => {
-    const f = fileLap();
+  const bagikanFile = async (f = fileLap()) => {
     if (!(navigator.canShare && navigator.canShare({ files: [f] }))) return false;
     try { await navigator.share({ files: [f], title: judul }); } catch (e) { if (!(e && e.name === "AbortError")) return false; }
     return true;
   };
   document.getElementById("laptutup").onclick = () => w.remove();
+  const unduhFile = f => {
+    const u = URL.createObjectURL(f);
+    const x = document.createElement("a");
+    x.href = u; x.download = f.name;
+    document.body.appendChild(x); x.click(); x.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    kabar("File disimpan: " + f.name);
+  };
   document.getElementById("lapsimpan").onclick = async () => {
     if (diTelegram() && adaTautan && tg.isVersionAtLeast("8.0") && tg.downloadFile) { try { tg.downloadFile({ url: urlPdf, file_name: berkas }); return; } catch (e) {} }
     // Di Telegram unduhan blob sering tidak jalan: tanpa tautan, menu bagikan dulu (Save to Files / simpan), baru unduhan biasa.
     if (diTelegram() && !adaTautan && await bagikanFile()) return;
-    const u = URL.createObjectURL(fileLap());
-    const x = document.createElement("a");
-    x.href = u; x.download = berkas;
-    document.body.appendChild(x); x.click(); x.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 60000);
-    kabar("PDF disimpan: " + berkas);
+    unduhFile(fileLap());
   };
+  // CSV / Excel: di Telegram unduhan blob sering tidak jalan, jadi menu bagikan dulu (Save to Files), baru unduhan biasa.
+  const simpanData = async (isi, ext, tipe) => {
+    const f = new File([isi], berkas.replace(/\.pdf$/, "." + ext), { type: tipe });
+    if (diTelegram() && await bagikanFile(f)) return;
+    unduhFile(f);
+  };
+  document.getElementById("lapcsv").onclick = () => simpanData(Ekspor.csv(lapE), "csv", "text/csv");
+  document.getElementById("lapxlsx").onclick = () => simpanData(Ekspor.xlsx(lapE), "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   const tautan = (alamat) => { if (diTelegram() && /^https:\/\/t\.me\//.test(alamat) && tg.openTelegramLink) tg.openTelegramLink(alamat); else window.open(alamat, "_blank"); };
-  if (adaTautan) {
-    document.getElementById("lapwa").onclick = e => { e.preventDefault(); tautan("https://wa.me/?text=" + encodeURIComponent(judul + "\n" + urlPdf)); };
-    document.getElementById("laptg").onclick = e => { e.preventDefault(); tautan("https://t.me/share/url?url=" + encodeURIComponent(urlPdf) + "&text=" + encodeURIComponent(judul)); };
-  }
+  const ringkas = Ekspor.teks(lapE);
+  const kirimKe = async ke => {
+    if (adaTautan) {
+      tautan(ke === "wa" ? "https://wa.me/?text=" + encodeURIComponent(ringkas + "\n" + urlPdf)
+        : "https://t.me/share/url?url=" + encodeURIComponent(urlPdf) + "&text=" + encodeURIComponent(ringkas));
+      return;
+    }
+    if (await bagikanFile()) return;
+    kabar("Perangkat / aplikasi ini tidak bisa membagikan file langsung. Simpan PDF lalu kirim dari folder Download.");
+  };
+  document.getElementById("lapwa").onclick = () => kirimKe("wa");
+  document.getElementById("laptg").onclick = () => kirimKe("tg");
   document.getElementById("lapbagikan").onclick = async () => {
     if (await bagikanFile()) return;
-    kabar("Perangkat / aplikasi ini tidak bisa membagikan file langsung. " + (adaTautan ? "Pakai tautan WhatsApp / Telegram di atas, atau " : "")
+    kabar("Perangkat / aplikasi ini tidak bisa membagikan file langsung. " + (adaTautan ? "Pakai tombol Kirim WhatsApp / Telegram, atau " : "")
       + "Simpan PDF lalu kirim dari folder Download.");
   };
 }
