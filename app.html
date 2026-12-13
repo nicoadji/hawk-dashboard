@@ -135,6 +135,14 @@ function simpanSesi(d, t, ingat) {
     if (t) (ingat ? localStorage : sessionStorage).setItem(kunciSesi(d), t);
   } catch (e) {}
 }
+// Dibuka dari tombol Trade aplikasi theHawk (hawkbot.trade, pribadi\KLG): #masuk=<token server>.<token relay> = sesi "Ingat saya" hasil
+// login Admin / Nico di sana. Dipakai langsung (tidak perlu login lagi), lalu fragmen dihapus dari alamat supaya tidak tersimpan di riwayat.
+(() => {
+  const m = /^#masuk=([0-9a-f]{64})?\.([0-9a-f]{64})?$/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  if (m[1] || m[2]) { simpanSesi("server", m[1] || "", true); simpanSesi("relay", m[2] || "", true); }
+})();
 let dapur = URUTAN.find(tokenSesi) || URUTAN[0];
 function pakaiDapur(d) { dapur = d; try { sessionStorage.setItem("hawkDapur", d); } catch (e) {} }
 pakaiDapur(dapur);
