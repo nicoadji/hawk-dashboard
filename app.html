@@ -440,7 +440,7 @@ async function muatTipHawk() {
         if (f[0] === "S" && f.length >= 5) { const c = per[f[1]] = per[f[1]] || []; if (!c.some(z => z.sym === f[2])) c.push({ sym: f[2], tp: f[4], versi: f[5] || "", hawk: [] }); }
         else if (f[0] === "W" && f.length >= 32) {
           const c = (per[f[1]] = per[f[1]] || []), ch = c.find(z => z.sym === f[2]) || (c.push({ sym: f[2], tp: "0", versi: "", hawk: [] }), c[c.length - 1]);
-          const np = f.length >= 40 ? 26 : f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18;
+          const np = f.length >= 41 ? 27 : f.length >= 40 ? 26 : f.length >= 38 ? 24 : f.length >= 35 ? 21 : 18;
           ch.hawk.push({ no: f[3], tipe: f[4], jatah: np >= 26 ? +f[9 + 24] : -1, npos: +f[9 + np], lot: +f[10 + np], profit: +f[11 + np], lvl: +f[12 + np], npnd: +f[13 + np] });
         }
       }
