@@ -68,6 +68,12 @@ nav .jml { background: var(--red); color: #fff; border-radius: 9px; padding: 0 6
 .titik { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--green); }
 .titik.mati { background: var(--red); }
 .vpsjudul { margin: 14px 0 4px; font-weight: 600; }
+/* Tiap VPS satu kotak berwarna (warna sama dengan balon VPS itu) supaya mudah melihat akun ada di VPS mana dan ada berapa VPS. */
+.vpsblok { margin: 12px 0; padding: 2px 10px 10px; border-radius: 12px; background: var(--vw); border-left: 6px solid var(--vg); }
+.vpsblok .vpsjudul { margin: 8px 0 6px; }
+.chipvps { display: inline-flex; align-items: center; gap: 6px; background: var(--bg2); color: var(--tx); border: 2px solid transparent; border-radius: 16px; padding: 4px 10px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.chipvps i { width: 12px; height: 12px; border-radius: 50%; background: var(--vg); display: inline-block; }
+.chipvps.on { border-color: var(--vg, var(--btn)); background: var(--vw, var(--bg2)); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--bg3); vertical-align: top; }
 th { color: var(--hint); font-weight: 500; }
@@ -321,8 +327,14 @@ function gambarAkun() {
   let h = '<div class="muted" style="margin-bottom:6px">' + tandaLive() + "</div>"
     + '<div class="total">' + Object.entries(tot).map(([c, t]) => '<div class="card"><div class="muted">' + esc(c) + " · " + t.n + ' akun</div>Equity <b>' + uang(t.eq)
     + '</b><div class="muted">Balance ' + uang(t.bal) + ' · Floating <span class="' + (t.fl >= 0 ? "pos" : "neg") + '">' + tanda(t.fl) + "</span></div></div>").join("") + "</div>";
-  h += '<div class="baris" style="margin:10px 0"><select id="fvps" style="width:auto"><option value="">Semua VPS</option>'
-    + vpsSemua.map(v => '<option' + (v === filter.vps ? " selected" : "") + ">" + esc(v) + "</option>").join("") + "</select>"
+  // Ringkas: N VPS · N akun, lalu satu chip berwarna per VPS (ketuk = hanya VPS itu; Semua = semua VPS).
+  const pv = petaVPS(), warnaV = v => PALET_VPS[(pv[v || ""] || 0) % PALET_VPS.length];
+  const gayaV = v => "--vg:" + hslV(warnaV(v)) + ";--vw:hsla(" + warnaV(v)[0] + "," + warnaV(v)[1] + "%," + warnaV(v)[2] + "%,.16)";
+  h += '<div class="baris" style="margin:10px 0 0;gap:6px"><b style="margin-right:4px">' + vpsSemua.length + " VPS · " + R.akun.length + " akun</b>"
+    + '<button class="chipvps' + (filter.vps ? "" : " on") + '" data-fvps="">Semua</button>'
+    + vpsSemua.map(v => '<button class="chipvps' + (v === filter.vps ? " on" : "") + '" data-fvps="' + esc(v) + '" style="' + gayaV(v) + '"><i></i>' + esc(v || "-")
+      + ' <span class="muted">' + R.akun.filter(a => a.vps === v).length + "</span></button>").join("") + "</div>";
+  h += '<div class="baris" style="margin:10px 0">'
     + '<input id="fcari" class="isi" placeholder="Cari akun / nama / broker" value="' + esc(filter.cari) + '" style="flex:1 1 160px">'
     + '<label class="baris"><input id="fmasalah" type="checkbox"' + (filter.masalah ? " checked" : "") + "> Masalah saja</label></div>";
   const kompDaftar = R.komp.filter(k => !filter.vps || k.nama === filter.vps);
@@ -330,13 +342,13 @@ function gambarAkun() {
     const isi = daftar.filter(a => a.komp === k.k);
     if (!isi.length && (filter.cari || filter.masalah)) continue;
     const mati = R.kini - k.ts > Math.max(R.batas.offline || 5, 1) * 60;
-    h += '<div class="vpsjudul"><span class="titik' + (mati ? " mati" : "") + '"></span>' + esc(k.nama || "VPS " + k.k.slice(0, 4))
+    h += '<div class="vpsblok" style="' + gayaV(isi.length ? isi[0].vps : k.nama || "") + '"><div class="vpsjudul"><span class="titik' + (mati ? " mati" : "") + '"></span>' + esc(k.nama || "VPS " + k.k.slice(0, 4))
       + ' <span class="muted">· ' + isi.length + " akun · data " + jamWIB(k.ts, true) + " WIB" + (k.lihat ? " · akun bersama (hanya lihat)" : k.v < 2 ? " · EA lama (hanya lihat)" : "") + "</span></div>";
-    h += '<div class="grid">' + isi.map(kartu).join("") + "</div>";
+    h += '<div class="grid">' + isi.map(kartu).join("") + "</div></div>";
   }
   if (!R.komp.length) h += '<div class="card">Belum ada data dari VPS mana pun. Pastikan EA hawk versi baru terpasang dan tujuan dashboard-nya diarahkan ke server ini.</div>';
   kerangka(h);
-  $("fvps").onchange = e => { filter.vps = e.target.value; gambarAkun(); };
+  document.querySelectorAll("[data-fvps]").forEach(b => b.onclick = () => { filter.vps = b.dataset.fvps; gambarAkun(); });
   $("fcari").oninput = e => { filter.cari = e.target.value; clearTimeout(gambarAkun.t); gambarAkun.t = setTimeout(() => { gambarAkun(); $("fcari").focus(); $("fcari").setSelectionRange(9999, 9999); }, 400); };
   $("fmasalah").onchange = e => { filter.masalah = e.target.checked; gambarAkun(); };
   document.querySelectorAll(".akun").forEach(el => el.onclick = () => detailAkun(el.dataset.login));

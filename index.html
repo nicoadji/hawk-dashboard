@@ -45,6 +45,14 @@ main.lebar { max-width: 1600px; }
 .akungrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 8px 0; }
 .akungrid .card { margin: 0; cursor: pointer; }
 .card.akun.on { box-shadow: 0 0 0 2px var(--btn) inset; }
+/* Warna VPS (sama dengan balon): kartu akun diberi latar & garis kiri warna VPS-nya; chip VPS di atas = saring per VPS. */
+.card.akun[style*="--vg"] { background: linear-gradient(var(--vw), var(--vw)), var(--bg2); border-left: 6px solid var(--vg); }
+.badge.vps { background: var(--vg); color: #fff; }
+.tab[style*="--vg"] { border-bottom: 3px solid var(--vg); }
+.chipvps { display: inline-flex; align-items: center; gap: 6px; background: var(--bg2); color: var(--tx); border: 2px solid transparent; border-radius: 16px; padding: 4px 10px; font-size: 13px; font-weight: 500; }
+.chipvps i { width: 12px; height: 12px; border-radius: 50%; background: var(--vg); display: inline-block; }
+.chipvps.on { border-color: var(--vg, var(--btn)); background: linear-gradient(var(--vw, transparent), var(--vw, transparent)), var(--bg2); }
+.vpsbaris { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
 .hawkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px 10px; align-items: start; }
 .hawkgrid .card { margin: 0; }
 .kepala { display: flex; align-items: center; gap: 8px; }
@@ -196,6 +204,7 @@ let D = null;
 let WEB = false;
 const lihatAkun = a => !!(a && a.lihat) || (WEB && !(a && a.v >= 2));
 let pilihAkun = 0;
+let saringVps = null; // null = semua VPS; selain itu nama VPS yang dipilih di chip
 const pilihChart = {}, pilihHawk = {};
 const ubah = {};    // "login|simbol|Hawk|baris|kolom" -> teks yang diketik (belum dikirim)
 const tpBaru = {};  // "login|simbol" -> TP LS Kendali yang diketik
@@ -1066,9 +1075,26 @@ function ringkasVersi() {
 }
 
 // Kartu ringkasan akun. i >= 0 = kartu yang bisa diklik di layar lebar (on = akun terpilih).
+// Gaya warna VPS (--vg garis / titik, --vw latar tipis); kosong bila hanya satu VPS.
+function gayaVps(v) {
+  const peta = warnaVPS();
+  if (Object.keys(peta).length < 2) return "";
+  const w = peta[v || ""] || PALET_VPS[0];
+  return ' style="--vg:' + hsl(w) + ";--vw:hsla(" + w[0] + "," + w[1] + "%," + w[2] + '%,.18)"';
+}
+// Ringkas VPS: N VPS · N akun + chip berwarna per VPS (ketuk = hanya akun VPS itu; Semua = semua).
+function barisVps() {
+  const nama = [...new Set(D.akun.map(a => a.vps || ""))].sort((p, q) => p.localeCompare(q));
+  if (nama.length < 2) return "";
+  if (saringVps !== null && nama.indexOf(saringVps) < 0) saringVps = null;
+  return '<div class="vpsbaris"><b>' + nama.length + " VPS · " + D.akun.length + ' akun</b><button class="chipvps' + (saringVps === null ? " on" : "") + '" data-svps="*">Semua</button>'
+    + nama.map(v => '<button class="chipvps' + (v === saringVps ? " on" : "") + '" data-svps="' + esc(v) + '"' + gayaVps(v) + "><i></i>" + esc(v || "-") + ' <span class="muted">'
+      + D.akun.filter(a => (a.vps || "") === v).length + "</span></button>").join("") + "</div>";
+}
+const tampakVps = x => saringVps === null || (x.vps || "") === saringVps;
 function kartuAkun(x, i, on) {
-  return '<div class="card akun' + (on ? " on" : "") + '"' + (i >= 0 ? ' data-akun="' + i + '"' : "") + "><h2>" + esc(x.login) + (x.nama ? " · " + esc(x.nama) : "")
-     + '<span class="badge">' + (x.demo ? "DEMO" : "REAL") + "</span>" + (x.vps ? '<span class="badge">' + esc(x.vps) + "</span>" : "")
+  return '<div class="card akun' + (on ? " on" : "") + '"' + (i >= 0 ? ' data-akun="' + i + '"' : "") + gayaVps(x.vps) + "><h2>" + esc(x.login) + (x.nama ? " · " + esc(x.nama) : "")
+     + '<span class="badge">' + (x.demo ? "DEMO" : "REAL") + "</span>" + (x.vps ? '<span class="badge vps">' + esc(x.vps) + "</span>" : "")
      + (x.lihat ? '<span class="badge">hanya lihat</span>' : "")
      + (i >= 0 && adaUbahAkun(x) ? '<span class="dot"></span>' : "") + "</h2>"
      + '<div class="muted">' + esc(x.broker) + ' · EA <span class="' + (x.versi && x.versi.length === 1 ? "" : "neg") + '">' + esc(versiAkun(x)) + '</span></div><div class="grid">'
@@ -1161,11 +1187,12 @@ function tampil() {
         + "</div>" + '<button class="ghost kecil" id="kebalon">&#x1F388; Balon</button>' + (WEB ? '<button class="ghost kecil" id="keluar">Keluar</button>'
         : tombolPenuh()) + "</div>"
         + (WEB ? peringatanWeb() : "");
-  if (lebar) h += '<div class="akungrid">' + D.akun.map((x, i) => kartuAkun(x, D.akun.length > 1 ? i : -1, D.akun.length > 1 && x === a)).join("") + "</div>";
+  h += barisVps();
+  if (lebar) h += '<div class="akungrid">' + D.akun.map((x, i) => (tampakVps(x) ? kartuAkun(x, D.akun.length > 1 ? i : -1, D.akun.length > 1 && x === a) : "")).join("") + "</div>";
   else {
     if (D.akun.length > 1)
-      h += '<div class="tabs">' + D.akun.map((x, i) => '<button class="tab' + (x === a ? " on" : "") + '" data-akun="' + i + '">' + esc(x.login)
-           + (adaUbahAkun(x) ? '<span class="dot"></span>' : "") + "</button>").join("") + "</div>";
+      h += '<div class="tabs">' + D.akun.map((x, i) => (tampakVps(x) ? '<button class="tab' + (x === a ? " on" : "") + '" data-akun="' + i + '"' + gayaVps(x.vps) + ">" + esc(x.login)
+           + (adaUbahAkun(x) ? '<span class="dot"></span>' : "") + "</button>" : "")).join("") + "</div>";
     h += kartuAkun(a, -1, false);
   }
   if (!c) { app.innerHTML = h + '<div class="card muted">Akun ini belum punya chart hawk aktif.</div><div id="salin"></div>'; pasang(); return; }
@@ -1195,6 +1222,12 @@ function pasang() {
   const a = akunIni(), c = chartIni(a);
   // Ganti akun / chart = Diversity kembali "-" supaya pengaturan global tidak terbawa ke akun lain tanpa sengaja.
   document.querySelectorAll("[data-akun]").forEach(b => { b.onclick = () => { pilihAkun = +b.dataset.akun; muatJatah(); tampil(); }; });
+  // Chip VPS: saring akun; akun terpilih pindah ke akun pertama VPS itu bila akun sekarang ada di VPS lain.
+  document.querySelectorAll("[data-svps]").forEach(b => { b.onclick = () => {
+    saringVps = b.dataset.svps === "*" ? null : b.dataset.svps;
+    if (!tampakVps(akunIni())) { pilihAkun = Math.max(0, D.akun.findIndex(tampakVps)); muatJatah(); }
+    tampil();
+  }; });
   document.querySelectorAll("[data-chart]").forEach(b => { b.onclick = () => { pilihChart[a.login] = +b.dataset.chart; muatJatah(); tampil(); }; });
   pasangKeluar();
   if (!c) return;
