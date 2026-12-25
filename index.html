@@ -52,6 +52,11 @@ main.lebar { max-width: 1600px; }
 .chipvps { display: inline-flex; align-items: center; gap: 6px; background: var(--bg2); color: var(--tx); border: 2px solid transparent; border-radius: 16px; padding: 4px 10px; font-size: 13px; font-weight: 500; }
 .chipvps i { width: 12px; height: 12px; border-radius: 50%; background: var(--vg); display: inline-block; }
 .chipvps.on { border-color: var(--vg, var(--btn)); background: linear-gradient(var(--vw, transparent), var(--vw, transparent)), var(--bg2); }
+.uangbaris { margin-top: 6px; font-size: 13px; }
+.uanggrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 4px 12px; margin-top: 2px; }
+.uanggrid b { font-size: 17px; }
+.uangbaris.demo .uanggrid { opacity: .7; }
+.uangbaris.demo .uanggrid b { font-size: 13px; }
 .vpsbaris { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
 .hawkgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px 10px; align-items: start; }
 .hawkgrid .card { margin: 0; }
@@ -795,6 +800,7 @@ function urai(teks) {
                   npos: +f[11], lot: +f[12], ts: +f[13], chart: [], versi: [],
                   // Modal bersih (deposit − withdraw) sejak V-81226; null = EA lama / riwayat belum terbaca.
                   modal: f.length >= 16 && +f[14] >= 0 ? +f[14] - +f[15] : null };
+      if (a.modal !== null) { a.dep = +f[14]; a.wd = +f[15] || 0; }
       akun[a.login] = a; d.akun.push(a);
     } else if (f[0] === "S" && f.length >= 5 && akun[f[1]]) {
       // Satu kartu per simbol (dua chart simbol sama di satu akun tidak boleh membuat perintah ganda). Kolom 6 = versi EA (sejak V-11226).
@@ -1102,6 +1108,7 @@ function kartuAkun(x, i, on) {
      + '<div>Floating <b class="' + (x.fl >= 0 ? "pos" : "neg") + '">' + tanda(x.fl) + '</b></div><div>Margin level <b class="' + (x.ml > 0 && x.ml < 300 ? "neg" : "") + '">'
      + (x.ml > 0 ? uang(x.ml) + "%" : "-") + "</b></div><div>Posisi <b>" + x.npos + "</b> · " + angka(x.lot, 2) + ' lot</div><div class="muted' + (x.basi ? " neg" : "") + '">data '
      + jamWIB(x.ts, WEB) + " WIB</div>"
+     + (typeof x.dep !== "number" ? "" : "<div>Deposit <b>" + uang(x.dep) + "</b></div><div>WD <b>" + uang(x.wd) + "</b></div>")
      + (x.modal === null || x.modal === undefined ? "" : "<div>Modal masuk <b>" + uang(x.modal) + '</b></div><div>Sejak awal <b class="' + (x.eq - x.modal >= 0 ? "pos" : "neg") + '">'
         + tanda(x.eq - x.modal) + "</b></div>") + "</div></div>";
 }
@@ -1188,6 +1195,7 @@ function tampil() {
         : tombolPenuh()) + "</div>"
         + (WEB ? peringatanWeb() : "");
   h += barisVps();
+  if (D.akun.length > 1) h += kartuUang(D.akun.filter(x => tampakVps(x) && !x.lihat));
   if (lebar) h += '<div class="akungrid">' + D.akun.map((x, i) => (tampakVps(x) ? kartuAkun(x, D.akun.length > 1 ? i : -1, D.akun.length > 1 && x === a) : "")).join("") + "</div>";
   else {
     if (D.akun.length > 1)
@@ -1556,6 +1564,35 @@ function gantiBalon(on) {
 
 function hentikanBalon() { cancelAnimationFrame(animBalon); animBalon = 0; balon = {}; sembunyiTip(); }
 
+// UANG-AWAL (sama persis di Dashboard\index.html dan Server\web\app.html; dicek Tests\dashboard-tests.mjs)
+// Total deposit dan WD (seluruh riwayat akun, baris A EA V-81226+) per mata uang; akun cent dihitung /100; demo dipisah karena bukan uang sungguhan.
+// n = jumlah akun, tahu = yang sudah mengirim angkanya; eq hanya akun yang tahu supaya untung/rugi sebanding.
+function hitungUang(daftar) {
+  const per = {}, dasar = { USC: "USD", EUC: "EUR", GBC: "GBP" };
+  for (const a of daftar) {
+    const c = String(a.cur || "?").trim().toUpperCase(), sen = akunSen(a), cur = sen ? dasar[c] || "USD" : c, bagi = sen ? 100 : 1, k = (a.demo ? "1" : "0") + cur;
+    const t = per[k] = per[k] || { cur, demo: !!a.demo, n: 0, tahu: 0, sen: 0, dep: 0, wd: 0, eq: 0 };
+    t.n++;
+    if (typeof a.dep !== "number") continue;
+    t.tahu++; t.dep += a.dep / bagi; t.wd += (a.wd || 0) / bagi; t.eq += a.eq / bagi;
+    if (sen) t.sen++;
+  }
+  return Object.values(per).sort((p, q) => p.demo - q.demo || q.dep - p.dep);
+}
+function kartuUang(daftar) {
+  const h = hitungUang(daftar).filter(t => t.tahu);
+  if (!h.length) return "";
+  const satu = t => {
+    const hasil = t.eq - (t.dep - t.wd), sel = (n, v) => "<div>" + n + "<br>" + v + "</div>";
+    return '<div class="uangbaris' + (t.demo ? " demo" : "") + '"><div class="muted">' + (t.demo ? "Akun DEMO (uang latihan)" : "<b>Akun REAL</b>") + " · " + esc(t.cur) + " · " + t.tahu + " akun"
+      + (t.sen ? " (" + t.sen + " akun cent dihitung /100)" : "") + (t.tahu < t.n ? " · " + (t.n - t.tahu) + " akun belum mengirim angka (EA lama)" : "") + "</div>"
+      + '<div class="uanggrid">' + sel("Total dimasukkan", "<b>" + uang(t.dep) + "</b>") + sel("Sudah di-WD", "<b>" + uang(t.wd) + "</b>") + sel("Equity sekarang", "<b>" + uang(t.eq) + "</b>")
+      + sel("Untung / rugi sejak awal", '<b class="' + (hasil >= 0 ? "pos" : "neg") + '">' + tanda(hasil) + "</b>") + "</div></div>";
+  };
+  return '<div class="card uangtotal"><b>&#x1F4B0; Uang dimasukkan &amp; WD</b>' + h.map(satu).join("") + "</div>";
+}
+// UANG-AKHIR
+
 // Garis air balon = modal masuk (deposit − withdraw, EA V-81226+): posisi balon = sejak awal (equity − modal). Floating posisi terbuka = batang di
 // samping balon (hijau naik = untung, merah turun = rugi; panjang sebanding USD dibanding floating terbesar di layar).
 const garisAir = "awal";
@@ -1580,6 +1617,8 @@ function kepalaBalon(peta) {
   return '<div class="kepala"><div class="muted">' + (WEB ? kepalaWeb() : kepalaTg()) + '<div class="ringkas"><span>Total balance <b>' + uang(bal) + "</b></span>"
        + '<span>Floating <b class="' + (fl >= 0 ? "pos" : "neg") + '">' + tanda(fl) + "</b></span>"
        + (tahu ? '<span>Sejak awal <b class="' + (awal >= 0 ? "pos" : "neg") + '">' + tanda(awal) + "</b>" + (tahu < D.akun.length ? " (" + tahu + "/" + D.akun.length + " akun)" : "") + "</span>" : "")
+       + hitungUang(D.akun.filter(a => !a.lihat)).filter(t => t.tahu && !t.demo).map(t => "<span>Deposit real <b>" + uang(t.dep) + "</b> " + esc(t.cur) + "</span><span>WD real <b>" + uang(t.wd) + "</b> "
+         + esc(t.cur) + "</span>").join("")
        + (sen ? "<span>(" + sen + " akun sen dihitung /100)</span>" : "")
        + "</div>" + ket + "</div>" + '<button class="ghost kecil" id="kedetail">&#9776; Detail</button>'
        + (WEB ? '<button class="ghost kecil" id="keluar">Keluar</button></div>' + peringatanWeb() : tombolPenuh() + "</div>");
@@ -1658,6 +1697,7 @@ function isiTip(a) {
     + '<div class="g">' + baris("VPS", esc(a.vps || "-")) + baris("Broker", esc(a.broker || "-") + " · " + esc(a.cur || "") + sen)
     + baris("Balance", uang(a.bal) + u) + baris("Equity", uang(a.eq) + u)
     + baris("Floating", warna(a.fl))
+    + (typeof a.dep === "number" ? baris("Deposit", uang(a.dep) + u) + baris("WD", uang(a.wd) + u) : "")
     + baris("Modal masuk", awal === null ? "belum ada (EA lama)" : uang(a.modal) + u)
     + baris("Sejak awal", awal === null ? "-" : warna(awal))
     + baris("Margin level", a.ml > 0 ? uang(a.ml) + "%" : "-") + baris("Posisi", (a.npos || 0) + " · " + angka(a.lot || 0, 2) + " lot")

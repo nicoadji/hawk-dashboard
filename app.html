@@ -58,6 +58,11 @@ nav .jml { background: var(--red); color: #fff; border-radius: 9px; padding: 0 6
 .total { display: flex; gap: 8px; flex-wrap: wrap; }
 .total .card { margin: 0; flex: 1 1 180px; }
 .total b { font-size: 18px; }
+.uangbaris { margin-top: 6px; font-size: 13px; }
+.uanggrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 4px 12px; margin-top: 2px; }
+.uanggrid b { font-size: 17px; }
+.uangbaris.demo .uanggrid { opacity: .7; }
+.uangbaris.demo .uanggrid b { font-size: 13px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
 .akun { cursor: pointer; margin: 0; border: 1px solid transparent; }
 .akun.alert { border-color: var(--red); }
@@ -326,7 +331,7 @@ function gambarAkun() {
   }
   let h = '<div class="muted" style="margin-bottom:6px">' + tandaLive() + "</div>"
     + '<div class="total">' + Object.entries(tot).map(([c, t]) => '<div class="card"><div class="muted">' + esc(c) + " · " + t.n + ' akun</div>Equity <b>' + uang(t.eq)
-    + '</b><div class="muted">Balance ' + uang(t.bal) + ' · Floating <span class="' + (t.fl >= 0 ? "pos" : "neg") + '">' + tanda(t.fl) + "</span></div></div>").join("") + "</div>";
+    + '</b><div class="muted">Balance ' + uang(t.bal) + ' · Floating <span class="' + (t.fl >= 0 ? "pos" : "neg") + '">' + tanda(t.fl) + "</span></div></div>").join("") + "</div>" + kartuUang(daftar.filter(x => !x.lihat));
   // Ringkas: N VPS · N akun, lalu satu chip berwarna per VPS (ketuk = hanya VPS itu; Semua = semua VPS).
   const pv = petaVPS(), warnaV = v => PALET_VPS[(pv[v || ""] || 0) % PALET_VPS.length];
   const gayaV = v => "--vg:" + hslV(warnaV(v)) + ";--vw:hsla(" + warnaV(v)[0] + "," + warnaV(v)[1] + "%," + warnaV(v)[2] + "%,.16)";
@@ -363,8 +368,38 @@ function kartu(a) {
     + '<div class="muted">' + esc(a.login) + " · " + esc(a.broker) + " · " + esc(a.cur) + "</div>"
     + '<div class="angka"><span>Equity <b>' + uang(a.eq) + "</b></span><span>Balance " + uang(a.bal) + "</span>"
     + '<span>Floating <b class="' + (a.fl >= 0 ? "pos" : "neg") + '">' + tanda(a.fl) + "</b></span><span>ML " + (a.ml > 0 ? Math.round(a.ml) + "%" : "-") + "</span>"
-    + "<span>Posisi " + a.npos + " · " + a.lot.toFixed(2) + " lot</span><span>DD " + st.dd.toFixed(1) + "%</span></div></div>";
+    + "<span>Posisi " + a.npos + " · " + a.lot.toFixed(2) + " lot</span><span>DD " + st.dd.toFixed(1) + "%</span>"
+    + (typeof a.dep === "number" ? "<span>Deposit <b>" + uang(a.dep) + "</b></span><span>WD <b>" + uang(a.wd) + "</b></span>" : "") + "</div></div>";
 }
+
+// UANG-AWAL (sama persis di Dashboard\index.html dan Server\web\app.html; dicek Tests\dashboard-tests.mjs)
+// Total deposit dan WD (seluruh riwayat akun, baris A EA V-81226+) per mata uang; akun cent dihitung /100; demo dipisah karena bukan uang sungguhan.
+// n = jumlah akun, tahu = yang sudah mengirim angkanya; eq hanya akun yang tahu supaya untung/rugi sebanding.
+function hitungUang(daftar) {
+  const per = {}, dasar = { USC: "USD", EUC: "EUR", GBC: "GBP" };
+  for (const a of daftar) {
+    const c = String(a.cur || "?").trim().toUpperCase(), sen = akunSen(a), cur = sen ? dasar[c] || "USD" : c, bagi = sen ? 100 : 1, k = (a.demo ? "1" : "0") + cur;
+    const t = per[k] = per[k] || { cur, demo: !!a.demo, n: 0, tahu: 0, sen: 0, dep: 0, wd: 0, eq: 0 };
+    t.n++;
+    if (typeof a.dep !== "number") continue;
+    t.tahu++; t.dep += a.dep / bagi; t.wd += (a.wd || 0) / bagi; t.eq += a.eq / bagi;
+    if (sen) t.sen++;
+  }
+  return Object.values(per).sort((p, q) => p.demo - q.demo || q.dep - p.dep);
+}
+function kartuUang(daftar) {
+  const h = hitungUang(daftar).filter(t => t.tahu);
+  if (!h.length) return "";
+  const satu = t => {
+    const hasil = t.eq - (t.dep - t.wd), sel = (n, v) => "<div>" + n + "<br>" + v + "</div>";
+    return '<div class="uangbaris' + (t.demo ? " demo" : "") + '"><div class="muted">' + (t.demo ? "Akun DEMO (uang latihan)" : "<b>Akun REAL</b>") + " · " + esc(t.cur) + " · " + t.tahu + " akun"
+      + (t.sen ? " (" + t.sen + " akun cent dihitung /100)" : "") + (t.tahu < t.n ? " · " + (t.n - t.tahu) + " akun belum mengirim angka (EA lama)" : "") + "</div>"
+      + '<div class="uanggrid">' + sel("Total dimasukkan", "<b>" + uang(t.dep) + "</b>") + sel("Sudah di-WD", "<b>" + uang(t.wd) + "</b>") + sel("Equity sekarang", "<b>" + uang(t.eq) + "</b>")
+      + sel("Untung / rugi sejak awal", '<b class="' + (hasil >= 0 ? "pos" : "neg") + '">' + tanda(hasil) + "</b>") + "</div></div>";
+  };
+  return '<div class="card uangtotal"><b>&#x1F4B0; Uang dimasukkan &amp; WD</b>' + h.map(satu).join("") + "</div>";
+}
+// UANG-AKHIR
 
 // ---------- balon (gelembung melayang) ----------
 // Kotak per VPS, tinggi balon = floating persen dari balance. Besar = balance (akun cent /100), garis merah = masalah, pudar = data basi.
