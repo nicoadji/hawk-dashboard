@@ -241,8 +241,8 @@ const caraJuga = (w, jenis, m) => jenis === "lot" || m === "auto" ? [] : CARA[je
 // Efata yang sama.
 function uraiNo(no) {
   const s = String(no);
-  // zz 20 = zona MACD (z 10), tt 10 = entry MACD (t 10); keduanya sekaligus hanya untuk Efata10.
-  if (/^(?:1[1-9]0\d|200\d|1[1-69]10)0\d[1-7]$/.test(s)) return { z: +s.slice(0, 2) - 10, t: +s.slice(2, 4), h: +s[5], e: +s[6] };
+  // zz 20 = zona MACD (z 10), tt 10 = entry MACD (t 10); keduanya sekaligus hanya dengan nomor 7 digit (6 digit 2010Ze = Efata MH lama).
+  if (/^(?:1[1-9]0\d|200\d|1[1-69]10|2010)0\d[1-7]$/.test(s)) return { z: +s.slice(0, 2) - 10, t: +s.slice(2, 4), h: +s[5], e: +s[6] };
   if (/^(?:1[1-9]0\d|200\d|1[1-69]10)\d[1-7]$/.test(s)) return { z: +s.slice(0, 2) - 10, t: +s.slice(2, 4), h: +s[4], e: +s[5] };
   return /^\d{3,4}$/.test(s) ? { z: +s[0], t: +s[1], h: +s[2], e: s.length === 4 ? +s[3] : 1 } : null;
 }
@@ -992,11 +992,11 @@ function perintahHawk(a, c, h, salah) {
 // zthea 5 digit = BUY (a 3) / SELL (a 4) market (Efata zth, TF harga e bila Efata baru). Juga Efata 7 digit zztthhe (atau nomor lama 6 digit) dan
 // Efata + 3 BUY / 4 SELL market (8 digit; 7 digit untuk nomor lama 6 digit). Tujuh digit yang sah sebagai nomor Efata = Efata. Diversity hanya lewat pilihan Diversity + OK paling kanan.
 // EA sebelum V-Natal membaca 7 digit sebagai BUY / SELL market Efata 6 digit, jadi untuk EA itu nomor 7 digit diterjemahkan ke nomor 6 digitnya
-// (null = tidak ada: Efata10 selain MACD).
+// (null = tidak ada: Efata10 selain MACD, dan Efata 1-9 zona + entry MACD).
 const kenal7 = c => !c.versi || versiNama(c.versi);
 function nomor6(no) {
   const u = uraiNo(no), m = uraiMH(no);
-  return !nomor7(no) ? String(no) : u ? "" + (10 + u.z) + String(u.t).padStart(2, "0") + u.h + u.e : m && m.z === 10 && m.t === 10 ? "2010" + m.Z + m.e : null;
+  return !nomor7(no) ? String(no) : u && u.z === 10 && u.t === 10 ? null : u ? "" + (10 + u.z) + String(u.t).padStart(2, "0") + u.h + u.e : m && m.z === 10 && m.t === 10 ? "2010" + m.Z + m.e : null;
 }
 function perintahTP(a, c, salah) {
   const tp = tpBaru[a.login + "|" + c.sym];
@@ -1231,7 +1231,7 @@ const noAbe = (a, b, hh, e) => "" + (10 + a) + String(b).padStart(2, "0") + Stri
 // Efata10: jenis hh tetap, TF zona Z bebas 1-7.
 function kodeAbe(w, a, b, e, c, Z, x) {
   if (Z) { const hh = uraiMH(w.no).hh; return a === 7 || Z > 7 || e + hh - 10 > 7 ? null : noAbe(a, b, hh, e) + Z + (x || 0) + 0; }
-  if ((a === 7 && b !== 0) || (a === 10 && b === 10)) return null;
+  if ((a === 7 && b !== 0) || (a === 10 && b === 10 && !nomor7(w.no))) return null;
   const tipe = uraiNo(w.no).h, E = e + (tipe >= 1 ? (tipe - 1) % 3 : 0) + (b === 5 || b === 6 ? 1 : 0), n = String(w.no).length;
   if (E > 7) return null;
   return n === 7 ? noAbe(a, b, tipe, e) + E + E + e : n === 6 ? "" + (10 + a) + String(b).padStart(2, "0") + tipe + e + E + E + e : "" + a + b + tipe + c + E + e + E + e;
