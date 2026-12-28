@@ -2048,6 +2048,36 @@ async function ambilWeb(pindah) {
 
 document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (document.hidden) clearTimeout(jedaWeb); else ambilWeb(); } });
 
+// Tombol /dash Telegram membuka halaman yang sama dengan menu EA aplikasi (app.html), jadi tampilan, akun, dan haknya = yang diatur Admin untuk user
+// itu. Sesi yang masih berlaku dipakai terus; tamu tanpa sesi masuk dengan tiket tombolnya (relay /api/masuk-tg), pemilik lewat halaman masuk.
+// false = server dan Cloudflare tidak terjangkau: pemilik tetap melihat data di tombolnya seperti dulu.
+async function keAplikasi(tiket) {
+  const batas = () => (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined);
+  let putus = 0;
+  for (const d of URUTAN_D) {
+    const s = tokenDapur(d);
+    if (!s) continue;
+    try {
+      const r = await fetch(DAPUR_URL[d] + "/api/saya", { headers: { "X-Hawk-Sesi": s }, cache: "no-store", signal: batas() });
+      if (r.ok) { location.replace("app.html"); return true; }
+      if (r.status >= 500) putus++;
+    } catch (e) { putus++; }
+  }
+  if (tiket.split(".")[1] === "2")
+    try {
+      const r = await fetch(DAPUR_URL.relay + "/api/masuk-tg", { method: "POST", headers: { "X-Hawk": "1", "Content-Type": "application/json" }, body: JSON.stringify({ tiket }), signal: batas() });
+      const j = r.ok ? await r.json() : null;
+      if (j && /^[0-9a-f]{64}$/.test(j.token)) {
+        try { sessionStorage.setItem("hawkTg", "1"); } catch (e) {}
+        location.replace("app.html#masuk=." + j.token);
+        return true;
+      }
+    } catch (e) {}
+  else if (putus) return false;
+  location.replace("app.html");
+  return true;
+}
+
 (async function mulai() {
   const app = document.getElementById("app");
   try {
@@ -2065,6 +2095,7 @@ document.addEventListener("visibilitychange", () => { if (WEB && pinWeb) { if (d
     D = urai(new TextDecoder("utf-8").decode(await bukaZlib(b64url(m[1]))));
     if (!D.ts) throw new Error("Data dashboard rusak. Ketik /dash di bot untuk tombol baru.");
     const t = /\.k1\.([0-9a-f]{16,32}\.[12]\.\d{9,11}\.[0-9a-f]{64})/.exec(location.hash || "");
+    if (t && await keAplikasi(t[1])) return;
     if (t) tiketTg = t[1];
     if (modeBalon) tampilBalon(); else tampil();
     if (tiketTg) ambilTg();

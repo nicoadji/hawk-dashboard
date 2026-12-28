@@ -155,6 +155,8 @@ function simpanSesi(d, t, ingat) {
   if (m[1] || m[2]) { simpanSesi("server", m[1] || "", true); simpanSesi("relay", m[2] || "", true); }
 })();
 let dapur = URUTAN.find(tokenSesi) || URUTAN[0];
+// Masuk dari tombol /dash Telegram tamu (Dashboard\index.html keAplikasi): memang hanya punya sesi Cloudflare.
+function lewatTg() { try { return sessionStorage.getItem("hawkTg") === "1" && !tokenSesi("server"); } catch (e) { return false; } }
 function pakaiDapur(d) { dapur = d; try { sessionStorage.setItem("hawkDapur", d); } catch (e) {} }
 pakaiDapur(dapur);
 
@@ -284,8 +286,8 @@ function kerangka(isi) {
   $("app").innerHTML = '<header><div class="isi"><h1>&#x1F985; efata</h1><div class="muted">' + esc(saya.nama) + " · " + NAMA_PERAN[saya.peran]
     + (saya.vps && saya.vps.length && saya.peran !== "admin" ? " · VPS: " + esc(saya.vps.join(", ")) : "")
     + (saya.akun && saya.akun.length && saya.peran !== "admin" ? " · akun: " + esc(saya.akun.join(", ")) : "")
-    + " · dapur " + NAMA_DAPUR[dapur] + (dapur !== URUTAN[0] ? ' <span class="warn">(cadangan)</span>' : "")
-    + (tokenSesi(lain) ? "" : ' · <span class="warn">cadangan ' + NAMA_DAPUR[lain] + " belum aktif: keluar lalu masuk lagi sekali</span>") + "</div></div></header>"
+    + " · dapur " + NAMA_DAPUR[dapur] + (dapur !== URUTAN[0] && !lewatTg() ? ' <span class="warn">(cadangan)</span>' : "")
+    + (tokenSesi(lain) || lewatTg() ? "" : ' · <span class="warn">cadangan ' + NAMA_DAPUR[lain] + " belum aktif: keluar lalu masuk lagi sekali</span>") + "</div></div></header>"
     + "<nav>" + menuDaftar().map(([k, n]) => '<button data-menu="' + k + '" class="' + (k === menu ? "on" : "") + '">' + n
       + (k === "akun" && masalah ? '<span class="jml">' + masalah + "</span>" : "") + "</button>").join("") + "</nav>"
     + '<div id="isi">' + isi + "</div>";
