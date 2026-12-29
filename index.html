@@ -173,10 +173,10 @@ if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 const P = { MM: 0, lot: 1, maxLevel: 2, marginLev: 3, xLot: 4, useTR: 5, exitUSD: 6, addP: 7, exitPct: 8, useSL: 9, lossUSD: 10, addM: 11,
             lossPct: 12, pips: 13, emaA: 14, emaB: 15, bidP: 16, bidM: 17, tutupDini: 18, eqP: 19, eqM: 20,
             risk: 21, remDD: 22, remHari: 23, jatah: 24, jarak: 26, brk: 27, brkGeser: 28, brkJam: 29, gridP: 30, gridM: 31 };
-// Param khusus Efata10: 13 bidang di ujung baris W, disimpan di p[32..44]; nama kotak = nama perintahnya.
+// Param khusus Jendral: 13 bidang di ujung baris W, disimpan di p[32..44]; nama kotak = nama perintahnya.
 const PARAM_EFATA = ["xLotLinier", "useRSI", "exitRR", "loopPerDay", "startTrade", "endTrade", "wibOffset", "useDivergent", "nextRound", "useEMA", "myIndi", "MMRatio", "SplitLot"];
 PARAM_EFATA.forEach((n, i) => { P[n] = 32 + i; });
-// Efata10 (dulu Efata MH): nomor 7 digit zz tt hh e, hh 10 / 11 / 12 = TF zona awal e / e + 1 / e + 2 (yang dipakai = E di LS konfigurasi). Nomor lama: zz tt Z0 e
+// Jendral1-3 (dulu Efata10 / Efata MH): nomor 7 digit zz tt hh e, hh 10 / 11 / 12 = TF zona awal e / e + 1 / e + 2 (yang dipakai = E di LS konfigurasi). Nomor lama: zz tt Z0 e
 // (Z 2-7 = TF zona, rilis V-Natal pertama), 2010Ze, 1111Ze. uraiMH -> {z, t, hh, Z (TF zona awal), e}.
 const uraiMH = no => {
   const s = String(no), m = /^(1[1-69]|20)(0\d|10)(1[0-2]|[2-7]0)([1-7])$/.exec(s), l = /^(?:1111|2010)([1-7])([1-7])$/.exec(s);
@@ -186,12 +186,12 @@ const uraiMH = no => {
 };
 const efata = no => !!uraiMH(no);
 const nomor7 = no => /^\d{7}$/.test(String(no));
-// Param efata biasa yang juga dipakai Efata10 (ParamMH di EA); emaA / emaB / myIndi menurut zona dan entry-nya (relevan).
+// Param efata biasa yang juga dipakai Jendral (ParamMH di EA); emaA / emaB / myIndi menurut zona dan entry-nya (relevan).
 const DIPAKAI_EFATA = ["lot", "MM", "xLot", "marginLev", "useTR", "exitUSD", "exitPct", "lossUSD", "lossPct", "addP", "bidP", "bidM"].concat(PARAM_EFATA).filter(k => k !== "wibOffset" && k !== "SplitLot" && k !== "MMRatio");
 // Baris 0 = LS konfigurasi (harga / SL / TP); baris berikutnya = satu kotak per parameter (sejak EA V-161226 tiap parameter punya LS Param sendiri,
 // TP = nilai). baru = parameter sejak V-301126: dikunci bila EA akun itu masih mengirim 21 parameter (EA lama tidak mengenal namanya); min = jumlah
 // parameter minimal yang dikirim EA agar kotak bisa diisi (jarak: 27, EA V-141226; BRK: 28, BRKgeser / BRKjam: 30, EA V-151226; Grid: 32, EA V-161226).
-// brk = baris hanya untuk Efata zona BRK (z = 7), ef = hanya Efata10, lanjut = di bawah "Lanjutan", tampil = baris muncul hanya bila salah satu parameter
+// brk = baris hanya untuk Efata zona BRK (z = 7), ef = hanya Jendral, lanjut = di bawah "Lanjutan", tampil = baris muncul hanya bila salah satu parameter
 // itu > 0. Kotak parameter yang tidak dipakai Efata itu (relevan) tidak ditampilkan; cap = keterangan di atas kotak. cara = satu kotak dengan pilihan
 // satuan (CARA): isi kotak dikirim sebagai parameter terpilih dan cara lain yang masih terisi dikirim 0. tutupDini, wibOffset, MMRatio, dan SplitLot tidak
 // ditampilkan lagi (dihapus EA V-261226).
@@ -237,7 +237,7 @@ const caraJuga = (w, jenis, m) => jenis === "lot" || m === "auto" ? [] : CARA[je
 // Parameter yang dipakai Efata itu (sama dengan ParamRelevan di EA): useTR bukan Soldier, jarak hanya Soldier, emaA hanya zona EMA (z = 3), entry EMA
 // (t = 3) atau revAO (t = 8), emaB hanya entry EMA; Efata 2 digit lama = semua. BRK dipilih lewat baris brk.
 // Nomor Efata 7 digit zztthhe (zz = 10 + z, tt = t, hh = 0h, e selalu ditulis; mis. 1302012), 6 digit zztthe (130212), atau zth / zthe (3212) ->
-// {z, t, h, e}; null = Efata10 (uraiMH), Efata 2 digit lama, atau bukan nomor Efata. noBaku = nomor 7 digitnya, supaya nomor lama dan baru dianggap
+// {z, t, h, e}; null = Jendral (uraiMH), Efata 2 digit lama, atau bukan nomor Efata. noBaku = nomor 7 digitnya, supaya nomor lama dan baru dianggap
 // Efata yang sama.
 function uraiNo(no) {
   const s = String(no);
@@ -286,7 +286,7 @@ const DIVERSITY = ["F1", "F2", "F3", "H1", "H2", "H3", "S1", "S2", "S3"];
 const nilaiJatah = s => /^\d{1,3}(?:[.,]\d{1,2})?$/.test(String(s).trim()) && Number(String(s).replace(",", ".")) <= 100 ? Number(String(s).replace(",", ".")) : null;
 const tipeGlob = () => glob.p.map((p, i) => nilaiJatah(p) > 0 ? i + 1 : 0).filter(Boolean);
 // Versi EA "V-DMMYY[huruf]" (mis. V-71226a) sejak 7 Des 2026 mendukung jatah.
-// Versi bernama tanpa tanggal ("V-Natal", nama tetap sejak 26 Des 2026) = sekurangnya V-261226.
+// Versi bernama tanpa tanggal ("V-Natal", 26 - 28 Des 2026) = sekurangnya V-261226.
 const versiNama = v => /^V-[A-Za-z]/.test(String(v || ""));
 const versiJatah = v => { const m = /^V-(\d{1,2})(\d{2})(\d{2})[a-z]?(?: .*)?$/.exec(String(v || "")); return versiNama(v) || (!!m && (+m[3] * 10000 + +m[2] * 100 + +m[1]) >= 261207); };
 const dukungJatah = c => !!c && (versiJatah(c.versi) || c.hawk.some(w => w.np >= 26));
@@ -357,7 +357,7 @@ const tglId = s => { const m = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(s); return m ?
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const namaHari = s => { const m = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(s); return m ? HARI[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] : ''; };
 // Kode tipe EA (F1, H2, S3, M0) -> nama lengkap, sama dengan namaTipe dashboard.
-const namaTipe = t => { const n = { F: 'Farmer', H: 'Hunter', S: 'Soldier', M: 'Manual' }[String(t).charAt(0)]; return n && /^[FHSM]\d$/.test(t) ? n + t.charAt(1) : t; };
+const namaTipe = t => { const n = { F: 'Farmer', H: 'Hunter', S: 'Soldier', M: 'Manual', J: 'Jendral', Z: 'Jendral' }[String(t).charAt(0)]; return n && /^[FHSMJZ]\d$/.test(t) ? n + t.charAt(1) : t; };
 
 class Halaman {
   constructor() { this.hal = []; this.baru(); }
@@ -961,7 +961,7 @@ function pasanganHawk(a, c, h, salah) {
     if (sel.konf) {
       const v = teksAngka(s, sel.konf === "sl" ? 1 : 2);
       // Konfigurasi: Efata dan a tetap (4 digit depan zthaEeXx; nomor Efata 6 / 7 digit di depan EXx).
-      // Efata10 bernomor 6 digit: juga Z (digit sesudah nomor Efata) tetap.
+      // Jendral bernomor 6 digit: juga Z (digit sesudah nomor Efata) tetap.
       const pj = h.harga.split(".")[0].length < 9 ? 4 : String(h.no).length + (efata(h.no) && !nomor7(h.no) ? 1 : 0);
       if (v === null || (sel.konf === "harga" && v.split(".")[0].slice(0, pj) !== h.harga.split(".")[0].slice(0, pj))) { salah.push(key); return; }
       (sel.konf === "sl" ? akhir : pas).push([sel.konf === "harga" ? "konf" : sel.konf === "sl" ? "slkonf" : "follow", v]);
@@ -992,8 +992,9 @@ function perintahHawk(a, c, h, salah) {
 // zthea 5 digit = BUY (a 3) / SELL (a 4) market (Efata zth, TF harga e bila Efata baru). Juga Efata 7 digit zztthhe (atau nomor lama 6 digit) dan
 // Efata + 3 BUY / 4 SELL market (8 digit; 7 digit untuk nomor lama 6 digit). Tujuh digit yang sah sebagai nomor Efata = Efata. Diversity hanya lewat pilihan Diversity + OK paling kanan.
 // EA sebelum V-Natal membaca 7 digit sebagai BUY / SELL market Efata 6 digit, jadi untuk EA itu nomor 7 digit diterjemahkan ke nomor 6 digitnya
-// (null = tidak ada: Efata10 selain MACD, dan Efata 1-9 zona + entry MACD).
-const kenal7 = c => !c.versi || versiNama(c.versi);
+// (null = tidak ada: Jendral selain MACD, dan Efata 1-9 zona + entry MACD).
+// V-Natal dan V-291226 ke atas memahami nomor 7 digit.
+const kenal7 = c => !c.versi || versiNama(c.versi) || kodeVersi(c.versi) >= 26122900;
 function nomor6(no) {
   const u = uraiNo(no), m = uraiMH(no);
   return !nomor7(no) ? String(no) : u && u.z === 10 && u.t === 10 ? null : u ? "" + (10 + u.z) + String(u.t).padStart(2, "0") + u.h + u.e : m && m.z === 10 && m.t === 10 ? "2010" + m.Z + m.e : null;
@@ -1143,15 +1144,15 @@ const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.
 
 const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Baris 0 = LS konfigurasi (keterangan &quot;A . B&quot; = A sebelum koma, B sesudah koma; SL tanpa 9000 di depan). Baris berikutnya = parameter yang dipakai Efata ini; yang jarang diubah ada di <b>Lanjutan</b>. Di MetaTrader tiap parameter punya LS Param sendiri (comment = nama parameter, TP = nilai). Kotak abu-abu = EA akun itu belum mengenalnya. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
-  + "<li>Nomor Efata 7 digit zztthhe: zz = 10 + zona z, tt = teknik entry t, hh = jenis Efata (01-03 Farmer, 04-06 Hunter, 07-09 Soldier, 00 manual; 10-12 Efata10 dengan zona di TF e / e + 1 / e + 2), e = TF harga (1 M1, 2 M5, 3 M30, 4 H4, 5 D1, 6 W1, 7 MN1). Mis. 1302012 = zona EMA + entry AO, Farmer1, M5; 2010111 = Efata10, zona MACD M5, entry MACD M1. Nomor lama 6 digit (130212) dan 3-4 digit (3212) tetap dikenali; Efata bernomor lama yang masih punya posisi pindah sendiri sesudah posisinya habis.</li>"
-  + "<li>Baris 0: nomor Efata + E X x . Loop (1302071111.99 = Efata 1302071 TF 111, Loop 99) · newMagic . cekSW (cekSW = cekSideways: 0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Efata baru z = 9 mulai 0.3, Efata10 mulai 0.0, lainnya 0.1; newMagic 1305091111.1 = pindah ke Efata 1305091) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
-  + "<li>Pulldown z / t / e di samping nomor Efata: ganti zona z, teknik entry t, atau TF harga e (Efata10 juga TF z = TF zona, nomornya tetap); kotak newMagic terisi otomatis dan dikirim dengan OK. Efata pindah ke nomor baru; posisi open diteruskan, tidak ditutup (Efata10: hanya selagi tanpa posisi). Pilihan abu-abu = Efata tujuan sudah ada atau TF melewati MN1.</li>"
-  + "<li>Efata10 (dulu Efata MH): tiap posisi punya order lawan sendiri (lot × xLot), tanpa batas level dan tanpa batas rugi kecuali diisi. Zona dan entry bebas, bawaannya MACD. Lot awal ikut saldo (MM 0,1: saldo 1.000.000 = 1 lot), atau lot tetap / risiko %. jatah, follow, dan cekSideways bawaannya mati; Reset mengembalikan semuanya ke bawaan.</li>"
+  + "<li>Nomor Efata 7 digit zztthhe: zz = 10 + zona z, tt = teknik entry t, hh = jenis Efata (01-03 Farmer, 04-06 Hunter, 07-09 Soldier, 00 manual; 10-12 Jendral1-3 dengan zona di TF e / e + 1 / e + 2), e = TF harga (1 M1, 2 M5, 3 M30, 4 H4, 5 D1, 6 W1, 7 MN1). Mis. 1302012 = zona EMA + entry AO, Farmer1, M5; 2010111 = Jendral2, zona MACD M5, entry MACD M1. Nomor lama 6 digit (130212) dan 3-4 digit (3212) tetap dikenali; Efata bernomor lama yang masih punya posisi pindah sendiri sesudah posisinya habis.</li>"
+  + "<li>Baris 0: nomor Efata + E X x . Loop (1302071111.99 = Efata 1302071 TF 111, Loop 99) · newMagic . cekSW (cekSW = cekSideways: 0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Efata baru z = 9 mulai 0.3, Jendral mulai 0.0, lainnya 0.1; newMagic 1305091111.1 = pindah ke Efata 1305091) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
+  + "<li>Pulldown z / t / e di samping nomor Efata: ganti zona z, teknik entry t, atau TF harga e (Jendral juga TF z = TF zona, nomornya tetap); kotak newMagic terisi otomatis dan dikirim dengan OK. Efata pindah ke nomor baru; posisi open diteruskan, tidak ditutup (Jendral: hanya selagi tanpa posisi). Pilihan abu-abu = Efata tujuan sudah ada atau TF melewati MN1.</li>"
+  + "<li>Jendral1-3 (hh 10-12): tiap posisi punya order lawan sendiri (lot × xLot), tanpa batas level dan tanpa batas rugi kecuali diisi. Zona dan entry bebas, bawaannya MACD. Lot awal ikut saldo (MM 0,1: saldo 1.000.000 = 1 lot), atau lot tetap / risiko %. jatah, follow, dan cekSideways bawaannya mati; Reset mengembalikan semuanya ke bawaan.</li>"
   + "<li>Lot, exit, dan loss: pilih satuannya di atas kotak lalu isi angkanya; hanya satu cara yang dipakai, cara lainnya dikosongkan. Lot: lot tetap · dari risiko % (1 = rugi 1 × ATR senilai 1% saldo) · ikut saldo (saldo × MM / 100000; 0 = nilai awal tipe). Exit dan loss: uang (mata uang akun, USD atau USC) atau % saldo; 0 = mati. Exit otomatis (Soldier) = 100 per 0,01 lot.</li>"
   + "<li>pips = seri L1-L3 ditutup saat harga bergerak sekian pips dari posisi lot terbesar (XAUUSD 2500 = 25,00; akun USD dan USC sama). useSL: 0 tanpa, 1 SL, 2 hedge. marginLev = di bawah angka ini order baru ditahan. remHarian = equity hari ini turun x% = tidak ada seri baru sampai besok (0 = mati).</li>"
   + "<li>Lanjutan: add+ / add- = jumlah order tambahan searah di sisi untung / rugi (0 = mati); bila diisi, muncul Grid+ / Grid- = jaraknya: 0 = 0,5 × ATR, 0,01-10 = sekian × ATR, di atas 10 = jarak harga tetap (XAUUSD 25 = 25 USD; Grid- lalu dipasang sebagai LIMIT). jarak = level lawan berikutnya minimal sekian × ATR (Soldier). remDD = equity turun x% dari puncak = lot awal setengah. exit bid / eq = tutup sekali saat harga / equity akun melewati angka itu. </li>"
   + "<li>Diversity = 9 kotak F1-3 / H1-3 / S1-3, masing-masing 0–100% balance, awal 10%. Jatah menjadi modal siklus untuk lot, target %, level dan margin, sekaligus batas rugi gabungan posisi Efata (bukan per order). Total boleh melebihi 100%, tetapi risiko gabungannya lebih besar. 0% menahan semua pembukaan baru tanpa menutup paksa posisi lama. Perubahan positif berlaku setelah siklus lama selesai. Zona z / Teknik t / TF memilih nomor Efata (mis. S2, z3 t8 M1 = Efata 1308081; S1 dengan TF M1 = Efata TF harga M5). OK paling kanan mengirim jatah ke akun ini atau Semua akun; akun dengan EA lama dilewati. Jatah dikunci saat siklus mulai. Batas rugi adalah pemicu penutupan, tidak menjamin hasil persis saat gap/koneksi terputus.</li>"
-  + "<li>Kotak TP baru: 10 / 11 = Efata10 2010101 / 2010111 (dulu 11 / 12), 13 = 1800013 Farmer F5, 14 = 1302012, 15 = 1302013, 16 = 1302072 (13-16 sama dengan 1-4); nomor Efata 7 digit = Efata itu dibuat (mis. 1302071); nomor Efata + 3 / 4 (8 digit, mis. 13020123) = BUY / SELL market. Nomor lama tetap boleh, dibuat dengan nomor 7 digitnya. Dua digit sesudah koma = Loop.</li>"
+  + "<li>Kotak TP baru: 10 / 11 = Jendral1 2010101 / Jendral2 2010111, 13 = 1800013 Farmer F5, 14 = 1302012, 15 = 1302013, 16 = 1302072 (13-16 sama dengan 1-4); nomor Efata 7 digit = Efata itu dibuat (mis. 1302071); nomor Efata + 3 / 4 (8 digit, mis. 13020123) = BUY / SELL market. Nomor lama tetap boleh, dibuat dengan nomor 7 digitnya. Dua digit sesudah koma = Loop.</li>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Efata = kotak Efata itu saja. Reset = Efata ini kembali ke nilai awal tipe Efata (seperti TP 5). Tutup = tutup semua posisi + pending Efata ini (Efata tetap jalan).</li>"
   + "<li>Versi EA tampil di kartu akun (merah = EA lama yang belum mengirim versi, atau chart akun itu beda versi); bila versi antar akun berbeda, judul dashboard menandainya merah: ada EA yang belum ter-update.</li>"
   + "<li>Layar lebar (iPad miring, laptop): semua akun dan semua Efata tampil berjejer; klik kartu akun untuk melihat Efata-nya.</li>"
@@ -1200,10 +1201,10 @@ function kartuAkun(x, i, on) {
         + tanda(x.eq - x.modal) + "</b></div>") + "</div></div>";
 }
 
-// Kode tipe dari EA (F1, H2, S3, M0) ditampilkan nama lengkap: Farmer1, Hunter2, Soldier3, Manual0.
+// Kode tipe dari EA (F1, H2, S3, J1, M0) ditampilkan nama lengkap: Farmer1, Hunter2, Soldier3, Jendral1, Manual0. Z1-Z3 = J1-J3 dari EA V-Natal dan sebelumnya.
 function namaTipe(t) {
-  const n = { F: "Farmer", H: "Hunter", S: "Soldier", M: "Manual", Z: "Efata10 Z" }[String(t).charAt(0)];
-  return n && /^[FHSMZ]\d$/.test(t) ? n + t.charAt(1) : t;
+  const n = { F: "Farmer", H: "Hunter", S: "Soldier", M: "Manual", J: "Jendral", Z: "Jendral" }[String(t).charAt(0)];
+  return n && /^[FHSMJZ]\d$/.test(t) ? n + t.charAt(1) : t;
 }
 
 // Pulldown z / t / e di samping nomor konfigurasi (Efata 3 digit zth): mengisi kotak newMagic (SL baris 0) dengan zthaEeXx baru, dikirim dengan OK.
@@ -1217,10 +1218,10 @@ const NAMA_A = ["", "XAO", "AO", "EMA", "SAR", "RSI", "DON", "BRK", "", "ALG", "
 const NAMA_B = ["DON", "Fr", "AO", "EMA100", "SAR", "RSI", "RSIbrk", "TL", "revAO", "Alg", "MACD"];
 const NAMA_TF = ["", "M1", "M5", "M30", "H4", "D1", "W1", "MN1"];
 // Efata 3 digit zth dan (sejak V-41226) zthe 4 digit; nomor Efata tujuan = zth, ditambah e bila TF harga e bukan M1 (mis. 329 e M30 = 3293).
-// Efata 6 / 7 digit: LS konfigurasi 9 / 10 digit = Efata + E X x, newMagic sama (mis. 1302012222 = Efata 1302012 TF 222). Efata10 bernomor 7 digit:
+// Efata 6 / 7 digit: LS konfigurasi 9 / 10 digit = Efata + E X x, newMagic sama (mis. 1302012222 = Efata 1302012 TF 222). Jendral bernomor 7 digit:
 // juga TF zona Z (E di LS konfigurasi, nomornya tetap); lewat pulldown hanya bisa diganti selagi tanpa posisi.
 const bisaAbe = w => { const s = String(w.no), n = w.harga.split(".")[0].length; return nomor7(s) ? n === 10 && !!(uraiNo(s) || efata(s)) : !!uraiNo(s) && ((/^\d{3,4}$/.test(s) && n === 8) || (s.length === 6 && n === 9)); };
-// Angka konfigurasi -> {a: z, b: t, c: a seri (nomor zth lama), e: TF harga, Z: TF zona Efata10 (0 = Efata lain), x: TF exit Efata10, hh: jenis Efata10}.
+// Angka konfigurasi -> {a: z, b: t, c: a seri (nomor zth lama), e: TF harga, Z: TF zona Jendral (0 = Efata lain), x: TF exit Jendral, hh: jenis Jendral}.
 function konfAbe(s) {
   const d = String(s).split("").map(Number);
   if (d.length === 10) return Object.assign({ a: d[0] * 10 + d[1] - 10, b: d[2] * 10 + d[3], c: 0, e: d[6] }, d[4] ? { Z: d[7], x: d[8], hh: (uraiMH(String(s).slice(0, 7)) || { hh: 10 }).hh } : { Z: 0, x: 0 });
@@ -1228,7 +1229,7 @@ function konfAbe(s) {
 }
 // Nomor 7 digit dari z, t, jenis hh (tipe 0-9 atau 10-12), dan TF harga e.
 const noAbe = (a, b, hh, e) => "" + (10 + a) + String(b).padStart(2, "0") + String(hh).padStart(2, "0") + e;
-// Efata10: jenis hh tetap, TF zona Z bebas 1-7.
+// Jendral: jenis hh tetap, TF zona Z bebas 1-7.
 function kodeAbe(w, a, b, e, c, Z, x) {
   if (Z) { const hh = uraiMH(w.no).hh; return a === 7 || Z > 7 || e + hh - 10 > 7 ? null : noAbe(a, b, hh, e) + Z + (x || 0) + 0; }
   if ((a === 7 && b !== 0) || (a === 10 && b === 10 && !nomor7(w.no))) return null;
@@ -1236,7 +1237,7 @@ function kodeAbe(w, a, b, e, c, Z, x) {
   if (E > 7) return null;
   return n === 7 ? noAbe(a, b, tipe, e) + E + E + e : n === 6 ? "" + (10 + a) + String(b).padStart(2, "0") + tipe + e + E + E + e : "" + a + b + tipe + c + E + e + E + e;
 }
-// TF zona Efata10 sesudah TF harga e diganti: E = e + hh - 10 seperti Efata lain; e semula = E semula.
+// TF zona Jendral sesudah TF harga e diganti: E = e + hh - 10 seperti Efata lain; e semula = E semula.
 const zonaIkut = (w, e) => { const h0 = konfAbe(w.harga.split(".")[0]); return h0.Z ? (e === h0.e ? h0.Z : e + uraiMH(w.no).hh - 10) : 0; };
 // Konfigurasi yang dituju sekarang: isi kotak newMagic bila berupa zthaEeXx (newMagic belum dikirim), selain itu harga LS konfigurasi.
 function abeKini(a, c, w) {
@@ -1253,7 +1254,7 @@ function pilihAbe(a, c, w, hi) {
   const sel = (jenis, nilai, daftar, nama, boleh, beda) => "<span>" + ({ a: "z", b: "t", Z: "TF z" }[jenis] || jenis) + '</span><select data-abe="' + hi + '" data-jenis="' + jenis + '"' + (beda ? ' class="ubah"' : "") + ">"
     + daftar.map(v => '<option value="' + v + '"' + (v === nilai ? " selected" : !boleh(v) ? " disabled" : "") + ">" + nama(v) + "</option>").join("") + "</select>";
   const tf = [1, 2, 3, 4, 5, 6, 7];
-  return '<div class="abe"' + (kunci ? ' title="Efata10: zona / entry / TF bisa diganti sesudah posisinya selesai"' : "") + ">"
+  return '<div class="abe"' + (kunci ? ' title="Jendral: zona / entry / TF bisa diganti sesudah posisinya selesai"' : "") + ">"
     + sel("a", d.a, dukungMacd(c, w) || d.a === 10 ? ZONA_A.concat(10) : ZONA_A, v => v + " " + NAMA_A[v], v => sah(v, v, d.b, d.e, d.Z), d.a !== h0.a)
     + (mh ? sel("Z", d.Z, tf, v => NAMA_TF[v], v => sah(v, d.a, d.b, d.e, v), d.Z !== h0.Z) : "")
     + sel("b", d.b, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].concat(dukungMacd(c, w) || d.b === 10 ? 10 : []), v => v + " " + NAMA_B[v], v => sah(v, d.a, v, d.e, d.Z), d.b !== h0.b)
@@ -1347,7 +1348,7 @@ function tampil() {
   else h += '<div class="card">' + tpKini
      + '<div class="row-tp"><input id="tp"' + mati + ' inputmode="decimal" placeholder="TP baru" value="' + esc(tpBaru[kTP] || "") + '" class="' + tpCls + '"><button id="oktp"' + mati + ">OK</button>"
      + pilihGlobal(mati) + '<button class="kanan" id="ok"' + mati + ">OK</button></div>"
-     + '<div class="muted" style="margin-top:4px">10 / 11 Efata10 · 13 F5 · 14 1302012 · 15 1302013 · 16 1302072 (13-16 = 1-4) · 5 reset · 6 tampilkan LS Param · 7 hapus LS Param · 8 tutup · 9 bersih · nomor 7 digit = Efata baru (mis. 1302071) · nomor + 3 / 4 = BUY / SELL market · 9999 rem · 0 kosongkan</div></div>';
+     + '<div class="muted" style="margin-top:4px">10 / 11 Jendral1 / Jendral2 · 13 F5 · 14 1302012 · 15 1302013 · 16 1302072 (13-16 = 1-4) · 5 reset · 6 tampilkan LS Param · 7 hapus LS Param · 8 tutup · 9 bersih · nomor 7 digit = Efata baru (mis. 1302071) · nomor + 3 / 4 = BUY / SELL market · 9999 rem · 0 kosongkan</div></div>';
   if (!lihat) h += kartuLaporan(a, c, mati);
   if (!c.hawk.length) h += '<div class="card muted">Belum ada Efata di ' + esc(c.sym) + "." + (lihat ? "" : " Buat lewat TP LS Kendali (mis. 1302071) lalu tekan OK di sebelahnya, atau pakai Diversity.") + "</div>";
   else if (lebar) h += '<div class="hawkgrid">' + c.hawk.map((x, i) => kartuHawk(a, c, i, true, salah, kunci, mati)).join("") + "</div>" + (lihat ? "" : '<div class="card">' + BANTUAN + "</div>");
