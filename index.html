@@ -117,8 +117,9 @@ button:disabled { opacity: .4; cursor: default; }
 .aksi .kiri { margin-right: auto; }
 .err { background: #3a1d1f; color: #ffb4b4; border-radius: 10px; padding: 10px 12px; }
 details { margin-top: 10px; font-size: 12px; color: var(--hint); }
-details ul { padding-left: 18px; margin: 6px 0 0; }
-details li { margin: 3px 0; }
+.bantuan { margin-top: 14px; font-size: 13px; color: var(--hint); }
+.bantuan ul { padding-left: 18px; margin: 6px 0 0; }
+.bantuan li { margin: 5px 0; }
 pre { white-space: pre-wrap; word-break: break-all; background: var(--bg); padding: 8px; border-radius: 8px; font-size: 12px; }
 .pending { border: 1px dashed var(--edit); }
 /* Tampilan balon (dashboard web): satu balon per akun, luas balon sebanding balance, warna = floating. */
@@ -1142,7 +1143,7 @@ const layarLebar = () => window.innerWidth >= LEBAR_MIN;
 let modeLebar = null;
 const bisaPenuh = () => diTelegram() && tg.isVersionAtLeast("8.0") && typeof tg.requestFullscreen === "function";
 
-const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
+const BANTUAN = '<div class="card bantuan" id="bantuan"><h2>Arti kotak dan tombol</h2><ul>'
   + "<li>Baris 0 = LS konfigurasi (keterangan &quot;A . B&quot; = A sebelum koma, B sesudah koma; SL tanpa 9000 di depan). Baris berikutnya = parameter yang dipakai Efata ini; yang jarang diubah ada di <b>Lanjutan</b>. Di MetaTrader tiap parameter punya LS Param sendiri (comment = nama parameter, TP = nilai). Kotak abu-abu = EA akun itu belum mengenalnya. Kuning = sudah diubah, belum dikirim. Merah = isi tidak sah.</li>"
   + "<li>Nomor Efata 7 digit zztthhe: zz = 10 + zona z, tt = teknik entry t, hh = jenis Efata (01-03 Farmer, 04-06 Hunter, 07-09 Soldier, 00 manual; 10-12 Jendral1-3 dengan zona di TF e / e + 1 / e + 2), e = TF harga (1 M1, 2 M5, 3 M30, 4 H4, 5 D1, 6 W1, 7 MN1). Mis. 1302012 = zona EMA + entry AO, Farmer1, M5; 2010111 = Jendral2, zona MACD M5, entry MACD M1. Nomor lama 6 digit (130212) dan 3-4 digit (3212) tetap dikenali; Efata bernomor lama yang masih punya posisi pindah sendiri sesudah posisinya habis.</li>"
   + "<li>Baris 0: nomor Efata + E X x . Loop (1302071111.99 = Efata 1302071 TF 111, Loop 99) · newMagic . cekSW (cekSW = cekSideways: 0.1 = BB, 0.2 = ADX, 0.3 = Alligator, 0.0 = off; Efata baru z = 9 mulai 0.3, Jendral mulai 0.0, lainnya 0.1; newMagic 1305091111.1 = pindah ke Efata 1305091) · follow akun . level (58288.03 = ikut akun ...58288 dari L3, 0 = mati).</li>"
@@ -1156,7 +1157,7 @@ const BANTUAN = "<details><summary>Arti kotak dan tombol</summary><ul>"
   + "<li>Tiga jenis OK, masing-masing hanya mengirim bagiannya: OK di kanan TP baru = TP LS Kendali akun ini; OK paling kanan kartu TP = Diversity; OK di kartu Efata = kotak Efata itu saja. Reset = Efata ini kembali ke nilai awal tipe Efata (seperti TP 5). Tutup = tutup semua posisi + pending Efata ini (Efata tetap jalan).</li>"
   + "<li>Versi EA tampil di kartu akun (merah = EA lama yang belum mengirim versi, atau chart akun itu beda versi); bila versi antar akun berbeda, judul dashboard menandainya merah: ada EA yang belum ter-update.</li>"
   + "<li>Layar lebar (iPad miring, laptop): semua akun dan semua Efata tampil berjejer; klik kartu akun untuk melihat Efata-nya.</li>"
-  + "<li>Hasil dikirim bot ke grup laporan; data di sini diperbarui otomatis sesudah perintah (atau ketik /dash).</li></ul></details>";
+  + "<li>Hasil dikirim bot ke grup laporan; data di sini diperbarui otomatis sesudah perintah (atau ketik /dash).</li></ul></div>";
 
 // Versi EA satu akun (semua chart-nya) dan ringkasan semua akun di dashboard: beda versi = ada EA yang belum ter-update.
 const versiAkun = x => (x.versi && x.versi.length ? x.versi.join(" + ") : "lama");
@@ -1311,7 +1312,7 @@ function kartuHawk(a, c, hi, lebar, salah, kunci, mati) {
   if (!lihatAkun(a))
     h += '<div class="aksi"><button class="merah kiri" data-tutup="' + hi + '"' + (w.npos + w.npnd && !kunci ? "" : " disabled") + ">Tutup</button>"
        + '<button class="ghost" data-reset="' + hi + '"' + mati + ">Reset</button>" + '<button data-okhawk="' + hi + '"' + mati + ">OK</button></div>";
-  return h + (lebar || lihatAkun(a) ? "" : BANTUAN) + "</div>";
+  return h + "</div>";
 }
 
 function tampil() {
@@ -1351,9 +1352,10 @@ function tampil() {
      + '<div class="muted" style="margin-top:4px">10 / 11 Jendral1 / Jendral2 · 13 F5 · 14 1302012 · 15 1302013 · 16 1302072 (13-16 = 1-4) · 5 reset · 6 tampilkan LS Param · 7 hapus LS Param · 8 tutup · 9 bersih · nomor 7 digit = Efata baru (mis. 1302071) · nomor + 3 / 4 = BUY / SELL market · 9999 rem · 0 kosongkan</div></div>';
   if (!lihat) h += kartuLaporan(a, c, mati);
   if (!c.hawk.length) h += '<div class="card muted">Belum ada Efata di ' + esc(c.sym) + "." + (lihat ? "" : " Buat lewat TP LS Kendali (mis. 1302071) lalu tekan OK di sebelahnya, atau pakai Diversity.") + "</div>";
-  else if (lebar) h += '<div class="hawkgrid">' + c.hawk.map((x, i) => kartuHawk(a, c, i, true, salah, kunci, mati)).join("") + "</div>" + (lihat ? "" : '<div class="card">' + BANTUAN + "</div>");
+  else if (lebar) h += '<div class="hawkgrid">' + c.hawk.map((x, i) => kartuHawk(a, c, i, true, salah, kunci, mati)).join("") + "</div>";
   else h += kartuHawk(a, c, Math.min(pilihHawk[kTP] || 0, c.hawk.length - 1), false, salah, kunci, mati);
-  app.innerHTML = h + '<div id="salin"></div>';
+  // Arti kotak dan tombol: selalu terbuka, paling bawah halaman.
+  app.innerHTML = h + '<div id="salin"></div>' + BANTUAN;
   pasang();
 }
 
