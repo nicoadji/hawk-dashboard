@@ -102,6 +102,9 @@ select.ubah { border-color: var(--edit); box-shadow: 0 0 0 1px var(--edit) inset
 .baris[hidden] { display: none; }
 .baris .cap select { width: 100%; min-width: 0; font-size: 11px; padding: 2px 1px; background: var(--bg); color: var(--tx); border: 1px solid #4a4a4f; border-radius: 5px; }
 .baris .cap select.ubah { border-color: var(--edit); }
+.lihat { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; margin-top: 8px; }
+.lihat div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #8884; padding: 3px 0; font-size: 13px; }
+.lihat span { color: var(--hint); } .lihat b { font-variant-numeric: tabular-nums; text-align: right; }
 .lanjut { margin: 10px 0 4px; }
 .lanjut > summary { cursor: pointer; font-size: 14px; padding: 6px 2px; color: var(--hint); }
 @media (max-width: 560px) { input { font-size: 14px; padding: 7px 4px; } }
@@ -275,6 +278,8 @@ let D = null;
 // Akun bersama (relay DASH_BERSAMA / server akun.bersama, a.lihat) = hanya lihat di semua dashboard, juga Mini App Telegram.
 let WEB = false;
 const lihatAkun = a => !!(a && a.lihat) || (WEB && !(a && a.v >= 2));
+// User berperan Penonton (web / aplikasi / Telegram): dapur menulis "Nama (penonton)" di grup.
+const penonton = () => WEB && / \(penonton\)$/.test(webInfo.grup || "");
 let pilihAkun = 0;
 let saringVps = null; // null = semua VPS; selain itu nama VPS yang dipilih di chip
 const pilihChart = {}, pilihHawk = {};
@@ -1262,6 +1267,32 @@ function pilihAbe(a, c, w, hi) {
     + sel("e", d.e, tf, v => NAMA_TF[v], v => sah(v, d.a, d.b, v, zonaIkut(w, v)), d.e !== h0.e) + "</div>";
 }
 
+// Akun hanya-lihat: isi kotak sebagai tulisan, tanpa kotak / tombol; yang 0 (mati) tidak ditampilkan. Hasil = [[nama, nilai]].
+function daftarLihat(w, c) {
+  const isi = [], tambah = (nama, v) => { if (v !== "" && v !== "0") isi.push([nama, v]); };
+  if (w.harga !== "-") {
+    tambah("Loop", String(w.harga).split(".")[1] || "");
+    tambah("cekSideways", { 1: "BB", 2: "ADX", 3: "Alligator" }[nilaiAwal(w, { konf: "sl" }).split(".")[1]] || "");
+    if (+w.tp > 0) tambah("follow akun . level", w.tp);
+  }
+  BARIS.slice(1).forEach(r => {
+    if ((r.brk && w.ab !== "BRK") || (r.ef && !(efata(w.no) && w.p.length >= 45)) || (r.tampil && !r.tampil.some(k => relevan(w, k) && angkaP(w, k) > 0))) return;
+    r.sel.forEach(sel => {
+      if (!sel) return;
+      if (sel.cara) {
+        if (!pilihanCara(w, sel.cara).length) return;
+        const kini = caraKini(w, sel.cara), nama = m => (CARA[sel.cara].find(x => x[0] === m) || [m, m])[1];
+        tambah(nama(kini.m), kini.m === "auto" ? "100 / 0,01 lot" : kini.v);
+        caraJuga(w, sel.cara, kini.m).forEach(m => tambah(nama(m), angka(angkaP(w, m), 2)));
+      } else if (relevan(w, sel.k)) {
+        const v = nilaiAwal(w, sel, c.digit);
+        tambah(sel.cap.replace(/ \(.*$| 0\/1.*$| 0-7$/, ""), sel.k === "useSL" ? { 1: "SL", 2: "hedge" }[v] || v : /0\/1$/.test(sel.cap) && v === "1" ? "on" : v);
+      }
+    });
+  });
+  return isi;
+}
+
 // Kartu satu Efata (indeks hi di chart c). Layar sempit: dengan navigasi ◀ ▶, tombol OK, dan bantuan; layar lebar: tanpa itu (OK di kartu TP).
 function kartuHawk(a, c, hi, lebar, salah, kunci, mati) {
   const w = c.hawk[hi], konfAda = w.harga !== "-", satu = c.hawk.length < 2 ? " disabled" : "";
@@ -1275,6 +1306,7 @@ function kartuHawk(a, c, hi, lebar, salah, kunci, mati) {
   if(w.np >= 26 && +w.p[24] >= 0) h += '<div class="muted sub">Jatah berikut ' + angka(+w.p[24], 2) + '% · '
     + (+w.p[25] > 0 ? 'Modal / max loss siklus ini ' + uang(+w.p[25]) + ' ' + esc(a.cur) : +w.p[25] < 0 ? 'Siklus lama masih memakai aturan sebelumnya' : 'Belum mulai siklus; modal dihitung saat mulai')
     + (+w.p[24] === 0 ? ' · Pembukaan baru berhenti' : '') + ' · lot/level/margin dihitung EA dari jatah.</div>';
+  if (lihatAkun(a)) return h + '<div class="lihat">' + daftarLihat(w, c).map(([n, v]) => "<div><span>" + esc(n) + "</span><b>" + esc(v) + "</b></div>").join("") + "</div></div>";
   // Isi kotak yang sedang tampil (ketikan bila ada) untuk baris yang tergantung parameter lain (r.tampil).
   const isiKini = k => { let v = 0; BARIS.forEach((r, ri) => r.sel.forEach((sel, ki) => { if (sel && sel.k === k) { const key = kunciSel(a, c, w, ri, ki); v = +String(key in ubah ? ubah[key] : angkaP(w, k)).replace(",", ".") || 0; } })); return v; };
   const kotak = (sel, ri, ki) => {
@@ -1309,9 +1341,8 @@ function kartuHawk(a, c, hi, lebar, salah, kunci, mati) {
     h += '<details class="lanjut" data-lanjut="' + esc(kLanjut) + '"' + (bukaLanjut[kLanjut] || ubahDalam ? " open" : "") + "><summary>Lanjutan"
       + (aktif.length ? " · aktif: " + aktif.map(k => esc(NAMA[k]) + " " + angka(angkaP(w, k), k === "bidP" || k === "bidM" ? c.digit : 2)).join(", ") : "") + "</summary>" + dalam + "</details>";
   }
-  if (!lihatAkun(a))
-    h += '<div class="aksi"><button class="merah kiri" data-tutup="' + hi + '"' + (w.npos + w.npnd && !kunci ? "" : " disabled") + ">Tutup</button>"
-       + '<button class="ghost" data-reset="' + hi + '"' + mati + ">Reset</button>" + '<button data-okhawk="' + hi + '"' + mati + ">OK</button></div>";
+  h += '<div class="aksi"><button class="merah kiri" data-tutup="' + hi + '"' + (w.npos + w.npnd && !kunci ? "" : " disabled") + ">Tutup</button>"
+     + '<button class="ghost" data-reset="' + hi + '"' + mati + ">Reset</button>" + '<button data-okhawk="' + hi + '"' + mati + ">OK</button></div>";
   return h + "</div>";
 }
 
@@ -1342,10 +1373,10 @@ function tampil() {
   // Simbol yang tidak bisa ditulis di perintah channel (harus diawali huruf, ASCII tanpa spasi dan "|"): chart ini hanya bisa dilihat.
   const lihat = lihatAkun(a), kunci = lihat || !simbolSah(c.sym), mati = kunci ? " disabled" : "";
   if (kunci && !lihat) h += '<div class="card err">Simbol ' + esc(c.sym) + " tidak bisa dipakai di perintah channel; chart ini hanya bisa dilihat.</div>";
-  if (lihat) h += '<div class="card muted">' + (a.lihat ? "Akun bersama dari " + esc(a.vps || "VPS lain") + ": hanya bisa dilihat di dashboard ini."
+  if (lihat && !penonton()) h += '<div class="card muted">' + (a.lihat ? "Akun bersama dari " + esc(a.vps || "VPS lain") + ": hanya bisa dilihat di dashboard ini."
                  : "EA di " + esc(a.vps || "VPS ini") + " belum versi baru: akun ini hanya bisa dilihat dari web (perintah lewat Telegram).") + "</div>";
   const tpKini = '<div class="muted">' + (lebar ? esc(a.login) + " · " : "") + esc(c.sym) + " · TP LS Kendali sekarang: <b>" + esc(c.tp === "0" ? "kosong" : c.tp) + "</b></div>";
-  if (lihat) h += '<div class="card">' + tpKini + "</div>";
+  if (lihat) h += penonton() ? '<div class="muted" style="margin:8px 2px">' + (lebar ? esc(a.login) + " · " : "") + esc(c.sym) + " · &#x1F441; hanya lihat</div>" : '<div class="card">' + tpKini + "</div>";
   else h += '<div class="card">' + tpKini
      + '<div class="row-tp"><input id="tp"' + mati + ' inputmode="decimal" placeholder="TP baru" value="' + esc(tpBaru[kTP] || "") + '" class="' + tpCls + '"><button id="oktp"' + mati + ">OK</button>"
      + pilihGlobal(mati) + '<button class="kanan" id="ok"' + mati + ">OK</button></div>"
@@ -1613,7 +1644,7 @@ document.addEventListener("visibilitychange", () => { if (tiketTg) { if (documen
 function peringatanWeb() {
   const basi = webInfo.komp.filter(x => webInfo.kini - x.ts > WEB_BASI);
   return (basi.length ? '<div class="card err">Data terlambat dari: ' + basi.map(x => esc(x.nama) + " (terakhir " + jamWIB(x.ts, true) + " WIB)").join(", ") + "</div>" : "")
-       + statusPerintah();
+       + (penonton() ? "" : statusPerintah());
 }
 
 function statusPerintah() {
@@ -2039,6 +2070,7 @@ async function ambilWeb(pindah) {
   const lama = D && D.akun.length ? akunIni().login : null;
   D = { vps: "", ts, peran: 1, akun: Object.values(akun).sort((p, q) => p.vps.localeCompare(q.vps) || +p.login - +q.login) };
   webInfo = { kini: j.kini, komp: komp.sort((p, q) => p.nama.localeCompare(q.nama)), cmd: j.cmd || [], umur: j.umur || 600, grup: j.grup || "", putus: false };
+  if (penonton()) for (const o of [ubah, tpBaru]) Object.keys(o).forEach(k => delete o[k]);
   if (lama) pilihAkun = Math.max(0, D.akun.findIndex(x => x.login === lama));
   if (!D.akun.length) {
     document.getElementById("app").innerHTML = '<div class="card">Belum ada data dari VPS mana pun. EA versi baru harus terpasang dan bot komputernya aktif.'

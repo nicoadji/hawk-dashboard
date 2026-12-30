@@ -273,14 +273,16 @@ function layarMasuk(pesan) {
 // ---------- kerangka ----------
 function bolehPerintah() { return saya && (saya.peran === "admin" || saya.peran === "operator"); }
 function menuDaftar() {
-  const m = [["akun", "Akun"], ["balon", "Balon"], ["hawk", "Kelola Efata"]];
+  const m = [["akun", "Akun"], ["balon", "Balon"], ["hawk", bolehPerintah() ? "Kelola Efata" : "Lihat Efata"]];
   if (bolehPerintah()) m.push(["darurat", "Darurat"], ["perintah", "Perintah"]);
   m.push(["audit", "Riwayat"]);
   if (saya.peran === "admin") m.push(["alarm", "Alarm"], ["user", "User"]);
   m.push(["saya", "Saya"]);
   return m;
 }
+let peranLayar = ""; // peran saat menu terakhir digambar
 function kerangka(isi) {
+  peranLayar = saya.peran;
   const masalah = R ? R.akun.filter(a => !a.lihat && statusAkun(a).alert).length : 0;
   const lain = URUTAN.find(d => d !== dapur);
   $("app").innerHTML = '<header><div class="isi"><h1>&#x1F985; efata</h1><div class="muted">' + esc(saya.nama) + " · " + NAMA_PERAN[saya.peran]
@@ -293,6 +295,12 @@ function kerangka(isi) {
     + '<div id="isi">' + isi + "</div>";
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => buka(b.dataset.menu));
 }
+// Peran diganti Admin selagi halaman terbuka: menu langsung mengikuti (Penonton tanpa Darurat / Perintah), tanpa masuk ulang.
+setInterval(async () => {
+  if (!saya || document.hidden || $("laci") || !$("isi")) return;
+  if (menu !== "akun" && menu !== "balon") { try { saya = await api("/api/saya"); } catch (e) { return; } }
+  if (saya && $("isi") && saya.peran !== peranLayar) buka(menuDaftar().some(([k]) => k === menu) ? menu : "akun");
+}, 15000);
 function buka(m) {
   clearTimeout(jeda);
   sembunyiTip();
@@ -692,7 +700,7 @@ async function detailAkun(login) {
     + '<div class="baris" id="rentang">' + [[24, "24 jam"], [168, "7 hari"], [720, "30 hari"], [2160, "90 hari"]].map(([j, n]) =>
       '<button class="kecil ' + (j === rentang ? "" : "ghost") + '" data-jam="' + j + '">' + n + "</button>").join("") + "</div>"
     + '<div id="grafik"><p class="muted">Memuat grafik...</p></div>'
-    + '<p><a class="tombol" href="' + urlHawk() + '">Kelola Efata akun ini &rarr;</a></p></div>';
+    + '<p><a class="tombol" href="' + urlHawk() + '">' + (bolehPerintah() ? "Kelola" : "Lihat") + ' Efata akun ini &rarr;</a></p></div>';
   document.body.appendChild(laci);
   const tutup = () => { laci.remove(); jadwalUlang(); };
   $("tutuplaci").onclick = tutup;
