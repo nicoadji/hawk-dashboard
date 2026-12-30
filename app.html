@@ -287,7 +287,7 @@ function kerangka(isi) {
   const lain = URUTAN.find(d => d !== dapur);
   $("app").innerHTML = '<header><div class="isi"><h1>&#x1F985; efata</h1><div class="muted">' + esc(saya.nama) + " · " + NAMA_PERAN[saya.peran]
     + (saya.vps && saya.vps.length && saya.peran !== "admin" ? " · VPS: " + esc(saya.vps.join(", ")) : "")
-    + (saya.akun && saya.akun.length && saya.peran !== "admin" ? " · akun: " + esc(saya.akun.join(", ")) : "")
+    + (saya.akun && saya.akun.length && saya.peran !== "admin" ? " · akun: " + esc(saya.akun.map(x => x.replace(/^lihat:/, "\u{1F441} ")).join(", ")) : "")
     + " · dapur " + NAMA_DAPUR[dapur] + (dapur !== URUTAN[0] && !lewatTg() ? ' <span class="warn">(cadangan)</span>' : "")
     + (tokenSesi(lain) || lewatTg() ? "" : ' · <span class="warn">cadangan ' + NAMA_DAPUR[lain] + " belum aktif: keluar lalu masuk lagi sekali</span>") + "</div></div></header>"
     + "<nav>" + menuDaftar().map(([k, n]) => '<button data-menu="' + k + '" class="' + (k === menu ? "on" : "") + '">' + n
@@ -372,7 +372,7 @@ function kartu(a) {
   const st = statusAkun(a);
   return '<div class="card akun' + (st.alert ? " alert" : "") + (st.basi ? " basi" : "") + '" data-login="' + esc(a.login) + '">'
     + '<div class="baris"><b class="isi">' + esc(a.nama || a.login) + "</b>"
-    + (a.demo ? '<span class="badge">DEMO</span>' : '<span class="badge hijau">REAL</span>') + (a.lihat ? '<span class="badge">HANYA LIHAT</span>' : "")
+    + (a.demo ? '<span class="badge">DEMO</span>' : '<span class="badge hijau">REAL</span>') + (a.lihat || a.tonton ? '<span class="badge">HANYA LIHAT</span>' : "")
     + (st.offline ? '<span class="badge merah">OFFLINE</span>' : "") + (st.ml ? '<span class="badge merah">ML ' + Math.round(a.ml) + "%</span>" : "")
     + (st.ddAlert ? '<span class="badge merah">DD ' + st.dd.toFixed(1) + "%</span>" : "") + "</div>"
     + '<div class="muted">' + esc(a.login) + " · " + esc(a.broker) + " · " + esc(a.cur) + "</div>"
@@ -508,7 +508,7 @@ async function muatTipHawk() {
 function isiTip(a) {
   const st = statusAkun(a), u = " " + satuanAkun(a), awal = pnlBalon(a, "awal"), baris = (k, v) => "<span>" + k + "</span><span>" + v + "</span>";
   const warna = x => '<span class="' + (x >= 0 ? "pos" : "neg") + '">' + tanda(x) + u + "</span>";
-  let h = '<b class="j">' + esc(a.nama || a.login) + "</b> · " + esc(a.login) + " · " + (a.demo ? "DEMO" : "REAL") + (a.lihat ? " · hanya lihat" : "")
+  let h = '<b class="j">' + esc(a.nama || a.login) + "</b> · " + esc(a.login) + " · " + (a.demo ? "DEMO" : "REAL") + (a.lihat || a.tonton ? " · hanya lihat" : "")
     + '<div class="g">' + baris("VPS", esc(a.vps || "-")) + baris("Broker", esc(a.broker || "-") + " · " + esc(a.cur || "") + (akunSen(a) ? " (cent)" : ""))
     + baris("Balance", uang(a.bal) + u) + baris("Equity", uang(a.eq) + u) + baris("Floating", warna(a.fl))
     + baris("Modal masuk", awal === null ? "belum ada (EA lama)" : uang(a.modal) + u) + baris("Sejak awal", awal === null ? "-" : warna(awal))
@@ -700,7 +700,7 @@ async function detailAkun(login) {
     + '<div class="baris" id="rentang">' + [[24, "24 jam"], [168, "7 hari"], [720, "30 hari"], [2160, "90 hari"]].map(([j, n]) =>
       '<button class="kecil ' + (j === rentang ? "" : "ghost") + '" data-jam="' + j + '">' + n + "</button>").join("") + "</div>"
     + '<div id="grafik"><p class="muted">Memuat grafik...</p></div>'
-    + '<p><a class="tombol" href="' + urlHawk() + '">' + (bolehPerintah() ? "Kelola" : "Lihat") + ' Efata akun ini &rarr;</a></p></div>';
+    + '<p><a class="tombol" href="' + urlHawk() + '">' + (bolehPerintah() && !a.tonton ? "Kelola" : "Lihat") + ' Efata akun ini &rarr;</a></p></div>';
   document.body.appendChild(laci);
   const tutup = () => { laci.remove(); jadwalUlang(); };
   $("tutuplaci").onclick = tutup;
@@ -752,7 +752,9 @@ const AKSI = {
 };
 async function tampilDarurat() {
   try { await muatRingkas(); } catch (e) { return; }
-  const vps = R.komp.filter(k => !k.lihat).map(k => k.nama || "VPS " + k.k.slice(0, 4));
+  // VPS yang semua akunnya hanya boleh dilihat tidak ditawarkan (server juga tidak mengirim apa pun ke sana).
+  const lihatSaja = k => { const isi = R.akun.filter(x => x.komp === k.k); return k.lihat || (isi.length > 0 && isi.every(x => x.lihat || x.tonton)); };
+  const vps = R.komp.filter(k => !lihatSaja(k)).map(k => k.nama || "VPS " + k.k.slice(0, 4));
   kerangka('<div class="card"><h2>&#x1F6A8; Tombol darurat</h2><div class="muted">Berlaku untuk semua akun dan semua chart di VPS yang dipilih (dalam hak akses Anda). '
     + "Perintah diambil EA paling lama ±10 detik; VPS yang offline atau EA-nya belum versi baru dilewati.</div>"
     + '<div class="pilih"><label><input type="checkbox" id="dsemua" checked> <b>Semua VPS</b></label>'
@@ -897,7 +899,7 @@ async function tampilUser() {
     + "</div>";
   const peranSel = (id, p) => '<select id="' + id + '">' + Object.entries(NAMA_PERAN).map(([k, n]) => '<option value="' + k + '"' + (k === p ? " selected" : "") + ">" + n + "</option>").join("") + "</select>";
   kerangka('<div class="card"><h2>User</h2><div class="muted"><b>Admin</b>: semua VPS + atur user/alarm. <b>Operator</b>: lihat + kirim perintah di VPS-nya. '
-    + "<b>Penonton</b>: hanya lihat VPS-nya. Tanpa VPS dicentang = semua VPS. <b>Akun</b> diisi = hanya akun yang nama pemiliknya diawali kata itu (mis. Gilang = Gilang Cent2) atau nomor login itu (pisahkan koma), kosong = semua akun.</div>"
+    + "<b>Penonton</b>: hanya lihat VPS-nya. Tanpa VPS dicentang = semua VPS. <b>Akun</b> diisi = hanya akun yang nama pemiliknya diawali kata itu (mis. Gilang = Gilang Cent2) atau nomor login itu (pisahkan koma), kosong = semua akun. Awalan <b>lihat:</b> (mis. lihat:20269453) = hanya dilihat walau perannya Operator.</div>"
     + '<div class="lebar"><table><tr><th>User</th><th>Peran</th><th>VPS</th><th>Akun</th><th>Status</th><th></th></tr>'
     + d.map(u => "<tr><td><b>" + esc(u.nama) + "</b></td><td>" + NAMA_PERAN[u.peran] + "</td><td>" + (u.peran === "admin" || !u.vps.length ? "semua" : esc(u.vps.join(", ")))
       + "</td><td>" + (u.peran === "admin" || !(u.akun || []).length ? "semua" : esc(u.akun.join(", "))) + "</td><td>" + (u.aktif ? '<span class="pos">aktif</span>' : '<span class="neg">nonaktif</span>') + '</td><td><button class="ghost kecil" data-ubah="' + esc(u.nama) + '">Ubah</button></td></tr>').join("")
